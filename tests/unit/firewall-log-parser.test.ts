@@ -246,7 +246,7 @@ describe("firewall log parser", () => {
     expect(log.searchableText).toContain("dns query");
   });
 
-  it("labels the default network action as the rule when no rule matched", () => {
+  it("labels default actions as the rule when no rule matched", () => {
     const defaultAction = normalizeFirewallLogRecord({
       raw: {
         category: "AZFWNetworkRule",
@@ -265,8 +265,47 @@ describe("firewall log parser", () => {
         },
       },
     });
+    const applicationDefault = normalizeFirewallLogRecord({
+      raw: {
+        time: "2026-07-16T15:15:58.874439+00:00",
+        resourceId:
+          "/SUBSCRIPTIONS/11111111-1111-4111-8111-111111111111/RESOURCEGROUPS/RG-EXAMPLE-NETWORK/PROVIDERS/MICROSOFT.NETWORK/AZUREFIREWALLS/FW-EXAMPLE-HUB",
+        properties: {
+          Protocol: "HTTPS",
+          SourceIp: "10.77.3.16",
+          SourcePort: 51298,
+          DestinationPort: 443,
+          Fqdn: "0f0287f2-8b3c-4676-a466-934cd6e80d09.ods.opinsights.azure.com",
+          TargetUrl: "",
+          Action: "Deny",
+          Policy: "",
+          RuleCollectionGroup: "",
+          RuleCollection: "",
+          Rule: "",
+          ActionReason: "No rule matched. Proceeding with default action",
+          IsTlsInspected: false,
+          WebCategory: "",
+          IsExplicitProxyRequest: false,
+        },
+        category: "AZFWApplicationRule",
+      },
+    });
+    const legacyApplicationDefault = normalizeFirewallLogRecord({
+      raw: {
+        time: "2026-07-16T15:18:15.518183+00:00",
+        resourceId:
+          "/SUBSCRIPTIONS/11111111-1111-4111-8111-111111111111/RESOURCEGROUPS/RG-EXAMPLE-NETWORK/PROVIDERS/MICROSOFT.NETWORK/AZUREFIREWALLS/FW-EXAMPLE-HUB",
+        operationName: "AzureFirewallApplicationRuleLog",
+        properties: {
+          msg: "HTTPS request from 10.77.3.16:51384 to winatp-gw-neu3.microsoft.com:443. Action: Deny. No rule matched. Proceeding with default action",
+        },
+        category: "AzureFirewallApplicationRule",
+      },
+    });
 
     expect(defaultAction.rule).toBe("Default");
     expect(namedRule.rule).toBe("deny-web");
+    expect(applicationDefault.rule).toBe("Default");
+    expect(legacyApplicationDefault.rule).toBe("Default");
   });
 });
