@@ -4,7 +4,7 @@ import {
   createNetworkRuleCorrelator,
   getNetworkRuleCorrelationKey,
 } from "../../app/utils/networkRuleCorrelation";
-import type { FirewallLogRecord } from "../../app/types/firewall";
+import type { FirewallLogRecord } from "../../shared/types/firewall";
 
 const resourceId =
   "/SUBSCRIPTIONS/11111111-1111-4111-8111-111111111111/RESOURCEGROUPS/RG-EXAMPLE-NETWORK/PROVIDERS/MICROSOFT.NETWORK/AZUREFIREWALLS/FW-EXAMPLE-HUB";
