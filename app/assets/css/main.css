@@ -171,8 +171,14 @@ body {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* Primary actions share the selected-switch blue in both themes, so the main action
+   is never quieter than a selected toggle. */
 .app-button-primary {
-  color: var(--app-on-primary);
+  background: var(--app-switch-active);
+  color: #fff;
+}
+.app-button-primary:is(:hover, :active):not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--app-switch-active) 88%, black);
 }
 .app-switch {
   border-color: var(--app-control-border);
@@ -295,7 +301,7 @@ body {
   padding: 0;
   border: 1px solid var(--app-control-border);
   border-radius: 6px;
-  height: 30px;
+  height: 32px;
   width: fit-content;
 }
 .segmented-choice {
@@ -304,12 +310,12 @@ body {
   justify-content: center;
   align-items: center;
   gap: 6px;
-  padding: 0 10px;
-  height: 28px;
+  padding: 0 12px;
+  height: 30px;
   min-width: 0;
   white-space: nowrap;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--app-text);
 }
@@ -418,11 +424,32 @@ body {
   background: var(--ui-bg);
 }
 .app-disclosure > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   padding: 8px 12px;
   min-height: 36px;
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
+  list-style: none;
+}
+.app-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.app-disclosure-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--ui-text-muted);
+}
+.app-disclosure[open] > summary > .app-disclosure-chevron {
+  rotate: 90deg;
+}
+.app-disclosure-title {
+  flex: 1;
+  min-width: 0;
 }
 .app-disclosure[open] > summary {
   border-bottom: 1px solid var(--ui-border);
@@ -546,6 +573,59 @@ body {
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;
+}
+.simulator-section {
+  border-top: 1px solid var(--ui-border);
+  padding-top: 20px;
+}
+.simulator-section-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+.simulator-source-body {
+  margin-top: 16px;
+}
+.processing-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.processing-search-input {
+  flex: 0 1 24rem;
+  min-width: 0;
+}
+.processing-pass-header {
+  border-bottom: 1px solid var(--ui-border);
+  padding-bottom: 8px;
+}
+.processing-pass-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.processing-pass-count {
+  margin-left: 8px;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.processing-collection {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.processing-state {
+  font-weight: 500;
+}
+/* The collection that decided the result carries the result tone; collections the
+   evaluation never reached recede. */
+.app-disclosure:is([data-state='Matching rule'], [data-state='Unresolved']) {
+  border-color: var(--status-color);
+  border-left-width: 3px;
+}
+.app-disclosure:is([data-state='Not reached'], [data-state='Skipped']) > summary {
+  color: var(--ui-text-muted);
 }
 .simulator-source-header {
   display: flex;
@@ -744,9 +824,9 @@ body {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 12px;
   padding: 8px 16px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .log-table {
   min-width: 0;
@@ -755,20 +835,22 @@ body {
   border: 1px solid var(--ui-border);
   border-radius: 8px;
   background: var(--ui-bg);
-  font-size: 12px;
+  font-size: 13px;
 }
+/* Every row is its own grid, so tracks must not depend on content. Minimums keep
+   the table inside a 1024px viewport; the fr weights share wider screens by
+   how long each value usually is. */
 .log-grid {
   display: grid;
-  grid-template-columns: 5rem 10rem 7rem 9rem minmax(10rem, 1fr) minmax(10rem, 1fr) minmax(
-      6rem,
-      1fr
-    );
-  gap: 8px;
+  grid-template-columns:
+    minmax(8rem, 0.9fr) minmax(7.5rem, 1.4fr) minmax(6rem, 0.6fr) minmax(5rem, 0.5fr)
+    minmax(8rem, 1fr) minmax(3.5rem, 0.35fr) minmax(9rem, 1.9fr) minmax(3.5rem, 0.35fr)
+    minmax(6.5rem, 2fr);
+  column-gap: 6px;
   padding-inline: 12px;
   align-items: center;
 }
 .log-row {
-  min-height: 64px;
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-bg);
 }
@@ -778,6 +860,8 @@ body {
 .log-header {
   min-height: 36px;
   background: var(--app-table-header);
+  color: var(--ui-text-muted);
+  font-size: 12px;
   font-weight: 600;
 }
 .log-cell {
@@ -1056,7 +1140,7 @@ body {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  min-width: 976px;
+  min-width: 984px;
 }
 .log-header {
   flex: none;
@@ -1080,6 +1164,36 @@ body {
   color: var(--ui-text-muted);
   border-radius: 4px;
 }
+/* Touch keeps every 44px quick filter visible, so each filterable column gets room
+   for one and the table scrolls sideways instead of hiding values. */
+@media (pointer: coarse) {
+  .log-grid {
+    grid-template-columns:
+      minmax(8rem, 0.9fr) minmax(10.25rem, 1.4fr) minmax(8.75rem, 0.6fr) minmax(7.75rem, 0.5fr)
+      minmax(10.75rem, 1fr) minmax(6.25rem, 0.35fr) minmax(11.75rem, 1.9fr) minmax(6.25rem, 0.35fr)
+      minmax(6.5rem, 2fr);
+  }
+  .log-table-inner {
+    min-width: 1292px;
+  }
+}
+/* With a mouse, a quick filter takes no space until its value is hovered or the
+   button has keyboard focus; an applied filter always stays visible. */
+@media (pointer: fine) {
+  .log-value {
+    position: relative;
+  }
+  .log-quick-filter:not([aria-pressed='true']) {
+    position: absolute;
+    inset-inline-end: 0;
+    opacity: 0;
+  }
+  .log-value:hover .log-quick-filter,
+  .log-quick-filter:focus-visible {
+    position: static;
+    opacity: 1;
+  }
+}
 .log-quick-filter:hover,
 .log-quick-filter[aria-pressed='true'] {
   color: var(--ui-primary);
@@ -1092,9 +1206,25 @@ body {
   min-height: 36px;
   text-align: left;
 }
-.log-cell > time,
-.log-cell > .truncate {
-  display: block;
+.log-date,
+.log-destination,
+.log-rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.log-date {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.log-destination {
+  gap: 2px;
+}
+.log-rule > .truncate {
+  min-width: 0;
+}
+.log-rule > .truncate:last-child:not(:first-child) {
+  flex: 1 1 0;
 }
 .connection-port {
   min-width: 0;
@@ -1396,11 +1526,6 @@ body {
 .dns-scroller:focus-visible {
   outline-offset: -2px;
 }
-.logs-source-lag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .log-row,
 .dns-entry-row {
   cursor: pointer;
@@ -1450,11 +1575,6 @@ body {
     min-height: 44px;
   }
 }
-@media (pointer: coarse) {
-  .log-row {
-    min-height: 96px;
-  }
-}
 
 button.app-identity {
   min-height: 36px;
@@ -1478,11 +1598,17 @@ button.app-identity {
   }
 }
 
-.log-header-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.log-header-cell {
   min-width: 0;
+}
+.log-header-cell > .log-sort-header {
+  max-width: 100%;
+}
+.log-sort-header > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .log-sort-header[data-active='true'] {
   color: var(--ui-primary);
@@ -1558,4 +1684,138 @@ button.app-identity {
 .log-mobile-row {
   height: 128px;
   border-radius: 8px;
+}
+
+/* Desktop and tablet: sources lead the control band, view and Settings sit at its
+   end, and the status row keeps state on the left and result actions on the right.
+   Phones keep their stacked layout. */
+@media (width > 640px) {
+  .logs-context-row {
+    gap: 8px 16px;
+    background: var(--app-chrome);
+  }
+  .logs-context-row > :last-child {
+    margin-left: 0;
+  }
+  .logs-context-row > .segmented-control:nth-of-type(2) {
+    margin-left: auto;
+  }
+  .logs-status-row {
+    min-height: 52px;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  .connection-filters {
+    gap: 8px 12px;
+    padding: 12px 16px;
+  }
+  .connection-editor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .connection-fields,
+  .connection-toolbar-row,
+  .connection-search,
+  .connection-tools {
+    align-items: center;
+  }
+  .connection-fields {
+    flex: 0 1 auto;
+    gap: 8px;
+  }
+  .connection-toolbar-row {
+    flex: 1 1 26rem;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .connection-search {
+    flex: 1 1 auto;
+    min-width: 12rem;
+  }
+  .connection-arrow {
+    margin: 0;
+  }
+  .connection-feedback-row > p {
+    grid-row: auto;
+  }
+  .connection-run {
+    grid-row: 1;
+    align-self: start;
+  }
+}
+/* With a mouse on a wide screen the logs workspace and rule simulator use the compact scale:
+   32px fields and actions, 28px switches and Settings. Touch keeps 44px targets. */
+@media (width >= 64rem) and (pointer: fine) {
+  :is(.logs-workspace, .firewall-simulator) :is(.app-button, .app-control):not(textarea) {
+    min-height: 32px;
+    height: 32px;
+    padding-block: 0;
+    font-size: 14px;
+  }
+  .logs-workspace :is(.filter-category-trigger, .filter-range-trigger) {
+    min-height: 32px;
+    padding-block: 4px;
+  }
+  .logs-workspace .segmented-control {
+    height: 28px;
+  }
+  .logs-workspace .segmented-choice {
+    height: 26px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .logs-workspace #logs-settings-toggle {
+    min-height: 28px;
+    height: 28px;
+    padding-inline: 10px;
+    gap: 6px;
+    font-size: 12px;
+  }
+}
+.logs-status-badge {
+  font-weight: 500;
+}
+.logs-source-lag {
+  gap: 4px;
+  font-weight: 400;
+}
+@media (width > 900px) {
+  .connection-fields {
+    flex-wrap: nowrap;
+  }
+  .connection-endpoint {
+    flex: 0 1 18rem;
+    grid-template-columns: minmax(0, 1fr) 5rem;
+  }
+  .connection-action-pair {
+    flex: 0 1 20rem;
+    gap: 8px;
+  }
+}
+@media (width > 900px) {
+  .connection-fields:has(.dns-filter-fields) {
+    flex-basis: 100%;
+  }
+  .dns-filter-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .dns-filter-fields > :not(.dns-transport-toggle) {
+    flex: 0 1 10rem;
+    min-width: 0;
+  }
+  .dns-transport-toggle {
+    flex: none;
+    min-height: 32px;
+  }
+}
+@media (640px < width <= 900px) {
+  .connection-fields {
+    flex-basis: 100%;
+  }
 }

@@ -98,17 +98,17 @@ async function hideImportOptions() {
     <div class="simulator-page">
       <header class="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 class="text-2xl font-semibold tracking-tight">Firewall rule simulator</h1>
+          <h1 class="text-xl font-semibold tracking-tight">Rule simulator</h1>
           <p class="mt-1 max-w-3xl text-sm text-muted">
             Test a connection and see which policy rule decides its outcome.
           </p>
         </div>
       </header>
 
-      <section class="rounded-lg border border-default" aria-label="Configuration">
-        <div class="simulator-source-header px-4 py-3">
+      <section class="simulator-section" aria-label="Configuration">
+        <div class="simulator-source-header">
           <div class="min-w-0 flex-1">
-            <h2 class="text-lg font-semibold">
+            <h2 class="simulator-section-title">
               {{ snapshot ? 'Configuration source' : 'Load a configuration' }}
             </h2>
             <p
@@ -146,7 +146,7 @@ async function hideImportOptions() {
             </UTooltip>
           </div>
         </div>
-        <div v-show="sourceOpen" id="simulator-source" class="border-t border-default p-4">
+        <div v-show="sourceOpen" id="simulator-source" class="simulator-source-body">
           <FirewallSimulatorSource
             ref="sourceComponent"
             :has-configuration="Boolean(snapshot)"
@@ -175,45 +175,38 @@ async function hideImportOptions() {
             <li v-for="reason in configurationIssues" :key="reason">{{ reason }}</li>
           </ul>
         </section>
-        <section aria-labelledby="connection-heading" class="space-y-4">
-          <div class="flex flex-wrap items-end justify-between gap-4">
-            <div class="min-w-0">
-              <h2
-                id="connection-heading"
-                ref="connectionHeading"
-                tabindex="-1"
-                class="text-lg font-semibold"
-              >
-                Test a new connection
-              </h2>
-              <p class="mt-1 text-sm text-muted">
-                One IPv4 source and destination per test. CIDRs and ranges are resolved in the
-                policy rules.
-              </p>
-            </div>
-            <UFormField label="Evaluate policy" name="simulator-policy" class="w-full sm:max-w-88">
-              <USelect
-                id="simulator-policy"
-                v-model:open="policyMenuOpen"
-                v-model="policyId"
-                :items="policyOptions"
-                class="w-full"
-              />
-            </UFormField>
-          </div>
-          <div
-            class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-default pb-3 text-sm"
-          >
-            <p class="min-w-0 break-words">
-              <span class="text-muted">Policy chain: </span>
-              {{ plan.policyChain.map((policy) => policy.name).join(' → ') }}
-            </p>
-            <p class="text-muted">
-              {{ plan.collections.length }} collections · {{ snapshot.ipGroups.length }} IP groups
+        <section aria-labelledby="connection-heading" class="simulator-section space-y-4">
+          <div class="min-w-0">
+            <h2
+              id="connection-heading"
+              ref="connectionHeading"
+              tabindex="-1"
+              class="simulator-section-title"
+            >
+              Test a new connection
+            </h2>
+            <p class="mt-1 max-w-3xl text-sm text-muted">
+              One IPv4 source and destination per test. CIDRs and ranges are resolved in the policy
+              rules.
             </p>
           </div>
           <form ref="connectionForm" novalidate class="space-y-4" @submit.prevent="simulate">
             <div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+              <UFormField
+                label="Evaluate policy"
+                name="simulator-policy"
+                class="col-span-2"
+                :help="`${plan.policyChain.map((policy) => policy.name).join(' → ')} · ${plan.collections.length} collections · ${snapshot.ipGroups.length} IP groups`"
+              >
+                <USelect
+                  id="simulator-policy"
+                  v-model:open="policyMenuOpen"
+                  v-model="policyId"
+                  :items="policyOptions"
+                  class="w-full"
+                />
+              </UFormField>
+              <div class="hidden xl:col-span-2 xl:block" aria-hidden="true" />
               <UFormField
                 label="Source IPv4 address"
                 name="sourceIp"
@@ -295,7 +288,13 @@ async function hideImportOptions() {
               <UFormField
                 label="Application protocol"
                 name="simulator-application"
-                :help="traffic.protocol !== 'TCP' ? 'Application rules need TCP.' : undefined"
+                :help="
+                  traffic.protocol !== 'TCP'
+                    ? 'Application rules need TCP.'
+                    : applicationRequest
+                      ? undefined
+                      : 'Choose HTTP, HTTPS, or MSSQL to evaluate application hostname rules.'
+                "
               >
                 <USelect
                   id="simulator-application"
@@ -331,12 +330,6 @@ async function hideImportOptions() {
                   class="simulator-identifiers w-full"
                 />
               </UFormField>
-              <p
-                v-else-if="traffic.protocol === 'TCP'"
-                class="col-span-2 self-center text-sm text-muted"
-              >
-                Choose HTTP, HTTPS, or MSSQL to evaluate application hostname rules.
-              </p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
               <UButton type="submit" icon="i-lucide-play" class="w-full sm:w-auto">
@@ -383,7 +376,7 @@ async function hideImportOptions() {
                 "
                 class="status-heading mt-0.5 size-5 shrink-0"
               />
-              <div class="min-w-0 flex-1 space-y-2">
+              <div class="max-w-4xl min-w-0 flex-1 space-y-2">
                 <h2
                   id="simulation-result"
                   ref="resultHeading"
@@ -448,12 +441,9 @@ async function hideImportOptions() {
           </section>
         </section>
 
-        <section
-          aria-label="Effective processing order"
-          class="space-y-4 border-t border-default pt-5"
-        >
+        <section aria-label="Effective processing order" class="simulator-section space-y-4">
           <div>
-            <h2 class="text-lg font-semibold">Effective processing order</h2>
+            <h2 class="simulator-section-title">Effective processing order</h2>
             <p class="mt-1 max-w-3xl text-sm text-muted">
               DNAT, then network, then application rules. Within each type, the base policy runs
               first. Lower group and collection priorities run first in their scope.
