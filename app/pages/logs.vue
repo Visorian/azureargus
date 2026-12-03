@@ -137,12 +137,21 @@ const {
       role="group"
       :aria-label="`${allLogsLensActive ? 'All logs' : 'DNS troubleshooting'} status and actions`"
     >
-      <AppStatusLabel v-if="!isPhone" :tone="statusTone" :label="mobileStatusLabel" role="status" />
-      <span v-if="!isPhone" class="text-muted tabular-nums">{{
-        allLogsLensActive ? countLabel : dnsCountLabel
-      }}</span>
-      <span v-if="!isPhone && showRealTimeLag" class="logs-source-lag text-muted"
-        ><UIcon name="i-lucide-clock-3" class="size-3.5" /><span>Latest</span
+      <UBadge
+        v-if="!isPhone"
+        :color="statusTone"
+        variant="subtle"
+        :label="mobileStatusLabel"
+        role="status"
+        class="logs-status-badge"
+      />
+      <UBadge
+        v-if="!isPhone && showRealTimeLag"
+        icon="i-lucide-clock-3"
+        color="neutral"
+        variant="outline"
+        class="logs-source-lag"
+        ><span>Latest</span
         ><NuxtTime
           :datetime="receiver.latestSourceTimestamp.value!"
           relative
@@ -150,7 +159,10 @@ const {
           numeric="always"
           :time-zone="logTimeZone"
           title
-      /></span>
+      /></UBadge>
+      <span v-if="!isPhone" class="text-muted tabular-nums">{{
+        allLogsLensActive ? countLabel : dnsCountLabel
+      }}</span>
       <div class="ml-auto flex items-center gap-2">
         <UButton
           v-if="!isPhone && !logAnalysisActive && eventHubConnectionActive"
@@ -167,7 +179,7 @@ const {
             dnsLensActive ? 'Clear DNS results' : logAnalysisActive ? 'Clear results' : 'Clear'
           "
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :disabled="
             dnsLensActive
               ? dns.queriedEntryCount.value === 0 && dns.unidentifiedTransportCount.value === 0
