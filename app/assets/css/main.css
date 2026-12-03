@@ -171,8 +171,14 @@ body {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* Primary actions share the selected-switch blue in both themes, so the main action
+   is never quieter than a selected toggle. */
 .app-button-primary {
-  color: var(--app-on-primary);
+  background: var(--app-switch-active);
+  color: #fff;
+}
+.app-button-primary:is(:hover, :active):not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--app-switch-active) 88%, black);
 }
 .app-switch {
   border-color: var(--app-control-border);
@@ -418,11 +424,32 @@ body {
   background: var(--ui-bg);
 }
 .app-disclosure > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   padding: 8px 12px;
   min-height: 36px;
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
+  list-style: none;
+}
+.app-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.app-disclosure-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--ui-text-muted);
+}
+.app-disclosure[open] > summary > .app-disclosure-chevron {
+  rotate: 90deg;
+}
+.app-disclosure-title {
+  flex: 1;
+  min-width: 0;
 }
 .app-disclosure[open] > summary {
   border-bottom: 1px solid var(--ui-border);
@@ -546,6 +573,59 @@ body {
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;
+}
+.simulator-section {
+  border-top: 1px solid var(--ui-border);
+  padding-top: 20px;
+}
+.simulator-section-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+.simulator-source-body {
+  margin-top: 16px;
+}
+.processing-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.processing-search-input {
+  flex: 0 1 24rem;
+  min-width: 0;
+}
+.processing-pass-header {
+  border-bottom: 1px solid var(--ui-border);
+  padding-bottom: 8px;
+}
+.processing-pass-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.processing-pass-count {
+  margin-left: 8px;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.processing-collection {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.processing-state {
+  font-weight: 500;
+}
+/* The collection that decided the result carries the result tone; collections the
+   evaluation never reached recede. */
+.app-disclosure:is([data-state='Matching rule'], [data-state='Unresolved']) {
+  border-color: var(--status-color);
+  border-left-width: 3px;
+}
+.app-disclosure:is([data-state='Not reached'], [data-state='Skipped']) > summary {
+  color: var(--ui-text-muted);
 }
 .simulator-source-header {
   display: flex;
@@ -1666,10 +1746,10 @@ button.app-identity {
     align-self: start;
   }
 }
-/* With a mouse on a wide screen the logs workspace uses the compact control scale:
+/* With a mouse on a wide screen the logs workspace and rule simulator use the compact scale:
    32px fields and actions, 28px switches and Settings. Touch keeps 44px targets. */
 @media (width >= 64rem) and (pointer: fine) {
-  .logs-workspace :is(.app-button, .app-control) {
+  :is(.logs-workspace, .firewall-simulator) :is(.app-button, .app-control):not(textarea) {
     min-height: 32px;
     height: 32px;
     padding-block: 0;

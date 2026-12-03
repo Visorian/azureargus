@@ -107,9 +107,7 @@ test('traces the selected child policy and clears stale decisions when the conne
     'aria-current',
     'page',
   )
-  await expect(
-    page.getByRole('heading', { name: 'Firewall rule simulator', exact: true }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Rule simulator', exact: true })).toHaveCount(0)
   await page.goForward()
   await expect(page.getByLabel('Source IPv4 address', { exact: true })).toHaveValue('10.20.0.17')
   await expect(page.getByLabel('Destination IPv4 address', { exact: true })).toHaveValue(
@@ -137,9 +135,7 @@ test('traces the selected child policy and clears stale decisions when the conne
   })
   expect(savedScrollTop).toBeGreaterThan(0)
   await page.getByRole('link', { name: 'Logs & DNS', exact: true }).click()
-  await expect(
-    page.getByRole('heading', { name: 'Firewall rule simulator', exact: true }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Rule simulator', exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: 'Rule simulator', exact: true }).click()
   await expect
     .poll(async () => await workspace.evaluate((element) => element.scrollTop))
@@ -573,9 +569,7 @@ test('configures and copies readable Cloud Shell commands from an accessible mod
   )
   await expect(dialog).not.toBeVisible()
   await page.goForward()
-  await expect(
-    page.getByRole('heading', { name: 'Firewall rule simulator', exact: true }),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Rule simulator', exact: true })).toBeVisible()
   await expect(dialog).not.toBeVisible()
   await trigger.click()
   await expect(policy).toHaveValue('*')

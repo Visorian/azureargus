@@ -4,6 +4,8 @@ import type {
   FirewallSimulationResult,
   FirewallSnapshot,
 } from '#shared/types/firewallSimulator'
+import type { UiTone } from '~/types/ui'
+import { logActionTone } from '~/utils/logFilterPresentation'
 import {
   simulatorAddresses,
   simulatorDisplayValue,
@@ -64,37 +66,38 @@ async function focusDecision() {
   summary?.scrollIntoView({ behavior: 'instant', block: 'center' })
 }
 
+function stateTone(id: string, action: string): UiTone {
+  const state = collectionState(id)
+  if (state === 'Matching rule') {
+    return logActionTone(action)
+  }
+  return state === 'Unresolved' ? 'warning' : 'neutral'
+}
+
 defineExpose({ focusDecision })
 </script>
 
 <template>
   <div ref="root" class="space-y-5">
-    <div class="space-y-2">
-      <div class="flex items-end gap-2">
-        <UFormField
-          label="Find a collection or rule"
-          name="firewall-collection-search"
-          class="min-w-0 flex-1"
-        >
-          <UInput
-            id="firewall-collection-search"
-            v-model="search"
-            type="text"
-            icon="i-lucide-search"
-            placeholder="Collection or rule name"
-            :spellcheck="false"
-            class="w-full"
-          />
-        </UFormField>
-        <UButton
-          v-if="search !== ''"
-          color="neutral"
-          variant="ghost"
-          class="shrink-0"
-          @click="clearSearch"
-          >Clear search</UButton
-        >
-      </div>
+    <div class="processing-search">
+      <UInput
+        id="firewall-collection-search"
+        v-model="search"
+        type="text"
+        icon="i-lucide-search"
+        placeholder="Find a collection or rule"
+        aria-label="Find a collection or rule"
+        :spellcheck="false"
+        class="processing-search-input"
+      />
+      <UButton
+        v-if="search !== ''"
+        color="neutral"
+        variant="ghost"
+        class="shrink-0"
+        @click="clearSearch"
+        >Clear search</UButton
+      >
       <p aria-live="polite" aria-atomic="true" class="text-xs text-muted">
         {{ visibleCollections.length }} of {{ collections.length }} collections. Processing
         positions stay unchanged when filtering.
@@ -130,14 +133,14 @@ defineExpose({ focusDecision })
         :aria-label="`${section.type} collections`"
         class="space-y-3"
       >
-        <div class="border-b border-default pb-2">
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 class="font-semibold">{{ section.type }}</h3>
-            <span class="text-xs text-muted">
+        <div class="processing-pass-header">
+          <h3 class="processing-pass-title">
+            {{ section.type }}
+            <span class="processing-pass-count">
               {{ section.items.length }}
               {{ section.items.length === 1 ? 'collection' : 'collections' }}
             </span>
-          </div>
+          </h3>
           <p class="mt-1 max-w-3xl text-sm text-muted">{{ descriptions[section.type] }}</p>
         </div>
         <p v-if="section.total === 0" class="text-sm text-muted">
@@ -152,40 +155,38 @@ defineExpose({ focusDecision })
           >
             <AppDisclosure
               :data-collection-id="collection.id"
+              :data-tone="result ? stateTone(collection.id, collection.action) : undefined"
+              :data-state="result ? collectionState(collection.id) : undefined"
               :open="openCollections.has(collection.id)"
               :title="collection.name"
               @update:open="setCollectionOpen(collection.id, $event)"
             >
               <template #summary>
-                <span class="inline-flex w-[calc(100%-1.5rem)] items-start gap-2 align-top">
+                <span class="processing-collection">
                   <span class="shrink-0 text-sm text-muted tabular-nums"
                     ><span class="sr-only">Processing position </span>{{ ordinal }}.</span
                   >
                   <span class="min-w-0 flex-1 space-y-1">
                     <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span class="font-mono font-semibold break-words">{{ collection.name }}</span>
-                      <AppStatusLabel
-                        :tone="collection.action === 'Deny' ? 'error' : 'success'"
-                        :label="collection.action"
-                      />
-                      <span class="text-xs text-muted">
-                        {{ collection.rules.length }}
-                        {{ collection.rules.length === 1 ? 'rule' : 'rules' }}
-                      </span>
-                    </span>
-                    <span class="block text-xs break-words text-muted">
-                      {{ collection.policyName }}{{ collection.inherited ? ' (inherited)' : '' }} ·
-                      {{ collection.groupName }} (group priority {{ collection.groupPriority }}) ·
-                      collection priority
-                      {{ collection.priority }}
-                    </span>
-                    <span v-if="result" class="block text-xs font-medium">
-                      <AppStatusLabel
-                        :tone="
-                          collectionState(collection.id) === 'Unresolved' ? 'warning' : 'neutral'
+                      <UBadge
+                        v-if="result"
+                        :color="stateTone(collection.id, collection.action)"
+                        :variant="
+                          stateTone(collection.id, collection.action) === 'neutral'
+                            ? 'outline'
+                            : 'subtle'
                         "
                         :label="collectionState(collection.id)"
+                        class="processing-state"
                       />
+                    </span>
+                    <span class="block text-xs font-normal break-words text-muted">
+                      {{ collection.action }} · {{ collection.rules.length }}
+                      {{ collection.rules.length === 1 ? 'rule' : 'rules' }} ·
+                      {{ collection.policyName }}{{ collection.inherited ? ' (inherited)' : '' }} ·
+                      {{ collection.groupName }} (group priority {{ collection.groupPriority }}) ·
+                      collection priority {{ collection.priority }}
                     </span>
                   </span>
                 </span>
@@ -233,7 +234,7 @@ defineExpose({ focusDecision })
                     <p
                       v-for="(entry, traceIndex) in ruleTrace(collection.id, rule)"
                       :key="traceIndex"
-                      class="space-x-1 text-sm"
+                      class="space-x-1 text-xs"
                     >
                       <AppStatusLabel
                         :tone="entry.status === 'unknown' ? 'warning' : 'neutral'"
