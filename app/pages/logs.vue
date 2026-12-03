@@ -107,31 +107,83 @@ const {
 
 <template>
   <div class="logs-workspace flex h-full min-h-0 flex-col overflow-hidden">
-    <section class="logs-context-row" aria-label="Workspace">
-      <AppSegmentedControl
-        :model-value="analysisMode"
-        label="Data source"
-        :items="sourceItems"
-        @update:model-value="selectMode"
-      />
-      <AppSegmentedControl
-        :model-value="activeLens"
-        label="View"
-        :items="lensItems"
-        @update:model-value="setLens"
-      />
-      <UButton
-        id="logs-settings-toggle"
-        icon="i-lucide-settings"
-        :label="isPhone ? undefined : 'Settings'"
-        aria-label="Settings"
-        aria-controls="logs-settings-drawer"
-        :aria-expanded="settingsOpen"
-        color="neutral"
-        variant="outline"
-        @click="openSettings"
-      />
-    </section>
+    <div class="logs-bar">
+      <section class="logs-context-row" aria-label="Workspace">
+        <AppSegmentedControl
+          :model-value="analysisMode"
+          label="Data source"
+          :items="sourceItems"
+          @update:model-value="selectMode"
+        />
+        <AppSegmentedControl
+          :model-value="activeLens"
+          label="View"
+          :items="lensItems"
+          @update:model-value="setLens"
+        />
+        <UButton
+          id="logs-settings-toggle"
+          icon="i-lucide-settings"
+          :label="isPhone ? undefined : 'Settings'"
+          aria-label="Settings"
+          aria-controls="logs-settings-drawer"
+          :aria-expanded="settingsOpen"
+          color="neutral"
+          variant="outline"
+          @click="openSettings"
+        />
+      </section>
+      <div
+        class="logs-status-row"
+        role="group"
+        :aria-label="`${allLogsLensActive ? 'All logs' : 'DNS troubleshooting'} status and actions`"
+      >
+        <AppStatusLabel
+          v-if="!isPhone"
+          :tone="statusTone"
+          :label="mobileStatusLabel"
+          role="status"
+        />
+        <span v-if="!isPhone" class="text-muted tabular-nums">{{
+          allLogsLensActive ? countLabel : dnsCountLabel
+        }}</span>
+        <span v-if="!isPhone && showRealTimeLag" class="logs-source-lag text-muted"
+          ><UIcon name="i-lucide-clock-3" class="size-3.5" /><span>Latest</span
+          ><NuxtTime
+            :datetime="receiver.latestSourceTimestamp.value!"
+            relative
+            relative-style="narrow"
+            numeric="always"
+            :time-zone="logTimeZone"
+            title
+        /></span>
+        <div class="ml-auto flex items-center gap-2">
+          <UButton
+            v-if="!isPhone && !logAnalysisActive && eventHubConnectionActive"
+            :icon="receiver.status.value === 'paused' ? 'i-lucide-play' : 'i-lucide-pause'"
+            :label="receiver.status.value === 'paused' ? 'Resume' : 'Pause'"
+            color="neutral"
+            variant="outline"
+            @click="togglePause"
+          />
+          <UButton
+            class="logs-clear"
+            icon="i-lucide-trash-2"
+            :label="
+              dnsLensActive ? 'Clear DNS results' : logAnalysisActive ? 'Clear results' : 'Clear'
+            "
+            color="neutral"
+            variant="ghost"
+            :disabled="
+              dnsLensActive
+                ? dns.queriedEntryCount.value === 0 && dns.unidentifiedTransportCount.value === 0
+                : sortedLogs.length === 0
+            "
+            @click="clearActiveResults"
+          />
+        </div>
+      </div>
+    </div>
     <LogsSettingsDrawer
       v-model:open="settingsOpen"
       v-model:use12-hour="use12HourTime"
@@ -195,51 +247,6 @@ const {
         />
       </div>
     </LogsSettingsDrawer>
-    <div
-      class="logs-status-row"
-      role="group"
-      :aria-label="`${allLogsLensActive ? 'All logs' : 'DNS troubleshooting'} status and actions`"
-    >
-      <AppStatusLabel v-if="!isPhone" :tone="statusTone" :label="mobileStatusLabel" role="status" />
-      <span v-if="!isPhone" class="text-xs text-muted">{{
-        allLogsLensActive ? countLabel : dnsCountLabel
-      }}</span>
-      <span v-if="!isPhone && showRealTimeLag" class="logs-source-lag text-xs text-muted"
-        ><UIcon name="i-lucide-clock-3" class="size-3.5" /><span>Latest</span
-        ><NuxtTime
-          :datetime="receiver.latestSourceTimestamp.value!"
-          relative
-          relative-style="narrow"
-          numeric="always"
-          :time-zone="logTimeZone"
-          title
-      /></span>
-      <div class="ml-auto flex items-center gap-2">
-        <UButton
-          v-if="!isPhone && !logAnalysisActive && eventHubConnectionActive"
-          :icon="receiver.status.value === 'paused' ? 'i-lucide-play' : 'i-lucide-pause'"
-          :label="receiver.status.value === 'paused' ? 'Resume' : 'Pause'"
-          color="neutral"
-          variant="outline"
-          @click="togglePause"
-        />
-        <UButton
-          class="logs-clear"
-          icon="i-lucide-trash-2"
-          :label="
-            dnsLensActive ? 'Clear DNS results' : logAnalysisActive ? 'Clear results' : 'Clear'
-          "
-          color="neutral"
-          variant="ghost"
-          :disabled="
-            dnsLensActive
-              ? dns.queriedEntryCount.value === 0 && dns.unidentifiedTransportCount.value === 0
-              : sortedLogs.length === 0
-          "
-          @click="clearActiveResults"
-        />
-      </div>
-    </div>
     <section
       v-if="allLogsLensActive"
       class="log-results-section flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -294,14 +301,14 @@ const {
             @create-protocol="logQuery.addProtocolOption"
         /></template>
         <template #search
-          ><UFormField label="Search" class="min-w-0 flex-1"
-            ><UInput
-              v-model="activeFilters.search"
-              icon="i-lucide-search"
-              placeholder="Search logs"
-              aria-label="Search logs"
-              class="w-full" /></UFormField
-          ><LogsLogCategoryFilter v-model="activeFilters.category" :categories="categories"
+          ><UInput
+            v-model="activeFilters.search"
+            icon="i-lucide-search"
+            placeholder="Search logs"
+            aria-label="Search logs"
+            class="min-w-0 flex-1" /><LogsLogCategoryFilter
+            v-model="activeFilters.category"
+            :categories="categories"
         /></template>
         <template #query
           ><LogsLogAnalyticsQueryControls
