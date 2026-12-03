@@ -416,14 +416,14 @@
       }
       .segments label {
         position: relative;
-        height: 30px;
+        height: 26px;
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 4px 12px;
+        padding: 4px 10px;
         cursor: pointer;
         color: var(--text);
-        font-size: 13px;
+        font-size: 12px;
         line-height: 20px;
         font-weight: 500;
         white-space: nowrap;
@@ -766,7 +766,10 @@
               section gaps.
             </dd>
             <dt>Shape</dt>
-            <dd>6px controls, 8px panels, 1px borders. No pills or decorative shadows.</dd>
+            <dd>
+              6px controls, 8px panels, 1px borders. Badges only for live status. No decorative
+              shadows.
+            </dd>
             <dt>Icons</dt>
             <dd>
               Lucide, 16px in controls, 20px for section actions. Compact switches use 14px icons
@@ -850,8 +853,10 @@
         <p>
           Keep the 56px app header, brand, route tabs, and account controls consistent. Below it, a
           control band on the chrome surface starts with source selection and ends with the view
-          switch and a compact Settings button. The status row follows: receiver state and counts on
-          the left, Pause and Clear on the right. Use 16px page insets. The simulator follows
+          switch and a compact Settings button. The status row follows: a tinted receiver state
+          badge, an outlined latest-event badge and the counts on the left, Pause and Clear on the
+          right. With a mouse on wide screens the logs workspace uses 32px fields and actions and
+          28px switches; touch keeps 44px targets. Use 16px page insets. The simulator follows
           configuration, connection, result, then processing order.
         </p>
         <p>
