@@ -295,7 +295,7 @@ body {
   padding: 0;
   border: 1px solid var(--app-control-border);
   border-radius: 6px;
-  height: 30px;
+  height: 32px;
   width: fit-content;
 }
 .segmented-choice {
@@ -304,12 +304,12 @@ body {
   justify-content: center;
   align-items: center;
   gap: 6px;
-  padding: 0 10px;
-  height: 28px;
+  padding: 0 12px;
+  height: 30px;
   min-width: 0;
   white-space: nowrap;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--app-text);
 }
@@ -744,9 +744,9 @@ body {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 12px;
   padding: 8px 16px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .log-table {
   min-width: 0;
@@ -755,20 +755,22 @@ body {
   border: 1px solid var(--ui-border);
   border-radius: 8px;
   background: var(--ui-bg);
-  font-size: 12px;
+  font-size: 13px;
 }
+/* Every row is its own grid, so tracks must not depend on content. Minimums keep
+   the table inside a 1024px viewport; the fr weights share wider screens by
+   how long each value usually is. */
 .log-grid {
   display: grid;
-  grid-template-columns: 5rem 10rem 7rem 9rem minmax(10rem, 1fr) minmax(10rem, 1fr) minmax(
-      6rem,
-      1fr
-    );
-  gap: 8px;
+  grid-template-columns:
+    minmax(8rem, 0.9fr) minmax(7.5rem, 1.4fr) minmax(6rem, 0.6fr) minmax(5rem, 0.5fr)
+    minmax(8rem, 1fr) minmax(3.5rem, 0.35fr) minmax(9rem, 1.9fr) minmax(3.5rem, 0.35fr)
+    minmax(6.5rem, 2fr);
+  column-gap: 6px;
   padding-inline: 12px;
   align-items: center;
 }
 .log-row {
-  min-height: 64px;
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-bg);
 }
@@ -778,6 +780,8 @@ body {
 .log-header {
   min-height: 36px;
   background: var(--app-table-header);
+  color: var(--ui-text-muted);
+  font-size: 12px;
   font-weight: 600;
 }
 .log-cell {
@@ -1056,7 +1060,7 @@ body {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  min-width: 976px;
+  min-width: 984px;
 }
 .log-header {
   flex: none;
@@ -1080,6 +1084,36 @@ body {
   color: var(--ui-text-muted);
   border-radius: 4px;
 }
+/* Touch keeps every 44px quick filter visible, so each filterable column gets room
+   for one and the table scrolls sideways instead of hiding values. */
+@media (pointer: coarse) {
+  .log-grid {
+    grid-template-columns:
+      minmax(8rem, 0.9fr) minmax(10.25rem, 1.4fr) minmax(8.75rem, 0.6fr) minmax(7.75rem, 0.5fr)
+      minmax(10.75rem, 1fr) minmax(6.25rem, 0.35fr) minmax(11.75rem, 1.9fr) minmax(6.25rem, 0.35fr)
+      minmax(6.5rem, 2fr);
+  }
+  .log-table-inner {
+    min-width: 1292px;
+  }
+}
+/* With a mouse, a quick filter takes no space until its value is hovered or the
+   button has keyboard focus; an applied filter always stays visible. */
+@media (pointer: fine) {
+  .log-value {
+    position: relative;
+  }
+  .log-quick-filter:not([aria-pressed='true']) {
+    position: absolute;
+    inset-inline-end: 0;
+    opacity: 0;
+  }
+  .log-value:hover .log-quick-filter,
+  .log-quick-filter:focus-visible {
+    position: static;
+    opacity: 1;
+  }
+}
 .log-quick-filter:hover,
 .log-quick-filter[aria-pressed='true'] {
   color: var(--ui-primary);
@@ -1092,9 +1126,25 @@ body {
   min-height: 36px;
   text-align: left;
 }
-.log-cell > time,
-.log-cell > .truncate {
-  display: block;
+.log-date,
+.log-destination,
+.log-rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.log-date {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.log-destination {
+  gap: 2px;
+}
+.log-rule > .truncate {
+  min-width: 0;
+}
+.log-rule > .truncate:last-child:not(:first-child) {
+  flex: 1 1 0;
 }
 .connection-port {
   min-width: 0;
@@ -1450,11 +1500,6 @@ body {
     min-height: 44px;
   }
 }
-@media (pointer: coarse) {
-  .log-row {
-    min-height: 96px;
-  }
-}
 
 button.app-identity {
   min-height: 36px;
@@ -1478,11 +1523,17 @@ button.app-identity {
   }
 }
 
-.log-header-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.log-header-cell {
   min-width: 0;
+}
+.log-header-cell > .log-sort-header {
+  max-width: 100%;
+}
+.log-sort-header > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .log-sort-header[data-active='true'] {
   color: var(--ui-primary);
@@ -1558,4 +1609,121 @@ button.app-identity {
 .log-mobile-row {
   height: 128px;
   border-radius: 8px;
+}
+
+/* Desktop and tablet: one bar for source, view, status and result actions, and one
+   filter row above the results. Phones keep their stacked layout. */
+@media (width > 640px) {
+  .logs-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    flex-shrink: 0;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  .logs-context-row {
+    flex: none;
+    gap: 8px;
+    padding: 0;
+    border-bottom: 0;
+  }
+  .logs-status-row {
+    flex: 1 1 24rem;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 0 0 16px;
+    border-left: 1px solid var(--ui-border);
+  }
+  .connection-filters {
+    gap: 8px 12px;
+    padding: 12px 16px;
+  }
+  .connection-editor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .connection-fields,
+  .connection-toolbar-row,
+  .connection-search,
+  .connection-tools {
+    align-items: center;
+  }
+  .connection-fields {
+    flex: 0 1 auto;
+    gap: 8px;
+  }
+  .connection-toolbar-row {
+    flex: 1 1 26rem;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .connection-search {
+    flex: 1 1 auto;
+    min-width: 12rem;
+  }
+  .connection-arrow {
+    margin: 0;
+  }
+  .connection-feedback-row > p {
+    grid-row: auto;
+  }
+  .connection-run {
+    grid-row: 1;
+    align-self: start;
+  }
+}
+@media (width > 900px) {
+  .connection-fields {
+    flex-wrap: nowrap;
+  }
+  .connection-endpoint {
+    flex: 0 1 18rem;
+    grid-template-columns: minmax(0, 1fr) 5rem;
+  }
+  .connection-action-pair {
+    flex: 0 1 20rem;
+    gap: 8px;
+  }
+}
+@media (width > 900px) {
+  .connection-fields:has(.dns-filter-fields) {
+    flex-basis: 100%;
+  }
+  .dns-filter-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .dns-filter-fields > :not(.dns-transport-toggle) {
+    flex: 0 1 10rem;
+    min-width: 0;
+  }
+  .dns-transport-toggle {
+    flex: none;
+    min-height: 32px;
+  }
+}
+@media (640px < width < 85rem) {
+  .logs-status-row {
+    flex-basis: 100%;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+@media (640px < width <= 900px) {
+  .connection-fields {
+    flex-basis: 100%;
+  }
+}
+@media (width <= 640px) {
+  .logs-bar {
+    display: contents;
+  }
 }

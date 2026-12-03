@@ -230,16 +230,18 @@ describe('DNS troubleshooting components', () => {
       slots: { queryControls: '<div>Query controls</div>' },
       global: { stubs: { RecycleScroller: RecycleScrollerStub } },
     })
-    const labels = wrapper.findAll('label').map((field) => field.text())
+    const labels = wrapper
+      .findAll('[aria-label]')
+      .map((control) => control.attributes('aria-label'))
     expect(labels).toStrictEqual(
       expect.arrayContaining([
-        'Search',
+        'Domain or DNS search',
         'Query type',
-        'Client',
-        'Protocol',
-        'Result',
-        'Source',
-        'Sort order',
+        'DNS client',
+        'DNS protocol',
+        'DNS result',
+        'DNS source',
+        'DNS sort order',
       ]),
     )
     expect(wrapper.text()).not.toContain('Apply filters')
