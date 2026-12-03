@@ -1446,11 +1446,6 @@ body {
 .dns-scroller:focus-visible {
   outline-offset: -2px;
 }
-.logs-source-lag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .log-row,
 .dns-entry-row {
   cursor: pointer;
@@ -1671,12 +1666,41 @@ button.app-identity {
     align-self: start;
   }
 }
-@media (width > 640px) and (pointer: fine) {
-  #logs-settings-toggle {
+/* With a mouse on a wide screen the logs workspace uses the compact control scale:
+   32px fields and actions, 28px switches and Settings. Touch keeps 44px targets. */
+@media (width >= 64rem) and (pointer: fine) {
+  .logs-workspace :is(.app-button, .app-control) {
     min-height: 32px;
     height: 32px;
-    font-size: 13px;
+    padding-block: 0;
+    font-size: 14px;
   }
+  .logs-workspace :is(.filter-category-trigger, .filter-range-trigger) {
+    min-height: 32px;
+    padding-block: 4px;
+  }
+  .logs-workspace .segmented-control {
+    height: 28px;
+  }
+  .logs-workspace .segmented-choice {
+    height: 26px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .logs-workspace #logs-settings-toggle {
+    min-height: 28px;
+    height: 28px;
+    padding-inline: 10px;
+    gap: 6px;
+    font-size: 12px;
+  }
+}
+.logs-status-badge {
+  font-weight: 500;
+}
+.logs-source-lag {
+  gap: 4px;
+  font-weight: 400;
 }
 @media (width > 900px) {
   .connection-fields {
