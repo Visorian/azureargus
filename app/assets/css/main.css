@@ -1611,30 +1611,23 @@ button.app-identity {
   border-radius: 8px;
 }
 
-/* Desktop and tablet: one bar for source, view, status and result actions, and one
-   filter row above the results. Phones keep their stacked layout. */
+/* Desktop and tablet: sources lead the control band, view and Settings sit at its
+   end, and the status row keeps state on the left and result actions on the right.
+   Phones keep their stacked layout. */
 @media (width > 640px) {
-  .logs-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
-    flex-shrink: 0;
-    padding: 8px 16px;
-    border-bottom: 1px solid var(--ui-border);
-  }
   .logs-context-row {
-    flex: none;
-    gap: 8px;
-    padding: 0;
-    border-bottom: 0;
+    gap: 8px 16px;
+    background: var(--app-chrome);
+  }
+  .logs-context-row > :last-child {
+    margin-left: 0;
+  }
+  .logs-context-row > .segmented-control:nth-of-type(2) {
+    margin-left: auto;
   }
   .logs-status-row {
-    flex: 1 1 24rem;
-    min-width: 0;
-    min-height: 32px;
-    padding: 0 0 0 16px;
-    border-left: 1px solid var(--ui-border);
+    min-height: 52px;
+    border-bottom: 1px solid var(--ui-border);
   }
   .connection-filters {
     gap: 8px 12px;
@@ -1678,6 +1671,13 @@ button.app-identity {
     align-self: start;
   }
 }
+@media (width > 640px) and (pointer: fine) {
+  #logs-settings-toggle {
+    min-height: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+}
 @media (width > 900px) {
   .connection-fields {
     flex-wrap: nowrap;
@@ -1710,20 +1710,8 @@ button.app-identity {
     min-height: 32px;
   }
 }
-@media (640px < width < 85rem) {
-  .logs-status-row {
-    flex-basis: 100%;
-    padding-left: 0;
-    border-left: 0;
-  }
-}
 @media (640px < width <= 900px) {
   .connection-fields {
     flex-basis: 100%;
-  }
-}
-@media (width <= 640px) {
-  .logs-bar {
-    display: contents;
   }
 }
