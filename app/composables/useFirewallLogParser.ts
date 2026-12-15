@@ -174,7 +174,7 @@ function safeJson(value: unknown) {
 
 function repairEscapedMessageProperties(value: string) {
   let repairedCount = 0
-  const repaired = value.replace(
+  const repaired = value.replaceAll(
     ESCAPED_MESSAGE_PROPERTIES_PATTERN,
     (match, escapedMessage: string) => {
       let message: unknown

@@ -164,16 +164,14 @@ export function validateManagedEventHubStreamRequest(
   const consumerGroup = 'consumerGroup' in value ? value.consumerGroup : undefined
   const lookbackMinutes = 'lookbackMinutes' in value ? value.lookbackMinutes : undefined
   const resumeFrom = 'resumeFrom' in value ? value.resumeFrom : undefined
-  if (
-    !(
-      typeof consumerGroup === 'string' &&
-      consumerGroup === consumerGroup.trim() &&
-      consumerGroup.length > 0 &&
-      consumerGroup.length <= 256 &&
-      !containsControlCharacter(consumerGroup) &&
-      MANAGED_EVENT_HUB_LOOKBACK_MINUTES.some((minutes) => minutes === lookbackMinutes)
-    )
-  ) {
+  if (!(
+    typeof consumerGroup === 'string' &&
+    consumerGroup === consumerGroup.trim() &&
+    consumerGroup.length > 0 &&
+    consumerGroup.length <= 256 &&
+    !containsControlCharacter(consumerGroup) &&
+    MANAGED_EVENT_HUB_LOOKBACK_MINUTES.some((minutes) => minutes === lookbackMinutes)
+  )) {
     return false
   }
 

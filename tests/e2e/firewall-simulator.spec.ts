@@ -241,7 +241,7 @@ test('retains the policy after invalid JSON and restores the selected policy fro
   for await (const chunk of stream) {
     const value: unknown = chunk
     if (!(value instanceof Uint8Array)) {
-      throw new Error('Expected binary download content')
+      throw new TypeError('Expected binary download content')
     }
     buffers.push(Buffer.from(value))
   }

@@ -17,9 +17,7 @@ defineSlots<{ default?: () => unknown; title?: () => unknown; actions?: () => un
   >
     <div class="status-heading">
       <AppStatusIcon :tone="tone" :icon="icon" class="size-5 shrink-0" />
-      <slot name="title"
-        ><strong>{{ title }}</strong></slot
-      >
+      <slot name="title"><strong>{{ title }}</strong></slot>
     </div>
     <p v-if="description" class="status-description">{{ description }}</p>
     <div v-if="$slots['default']" class="status-description"><slot /></div>

@@ -139,9 +139,7 @@ function keydown(event: KeyboardEvent) {
             />
           </div>
         </div>
-        <template v-if="error" #error
-          ><p role="alert">{{ error }}</p></template
-        >
+        <template v-if="error" #error><p role="alert">{{ error }}</p></template>
       </UFormField>
       <div class="flex justify-end">
         <UButton label="Done" color="neutral" variant="outline" @click="close()" />

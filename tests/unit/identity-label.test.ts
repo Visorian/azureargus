@@ -1,4 +1,4 @@
-import type { UserSession } from 'nuxt-oidc-auth/runtime/types.js'
+import type { UserSession } from '#oidc-auth'
 
 import { identityLabel } from '../../app/utils/identityLabel'
 
