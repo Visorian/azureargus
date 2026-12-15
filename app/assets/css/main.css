@@ -3,6 +3,8 @@
 @import 'vue-virtual-scroller/index.css';
 
 @theme static {
+  --color-app-overlay: var(--argus-gray-950);
+
   --color-brand-gray-50: var(--argus-gray-50);
   --color-brand-gray-100: var(--argus-gray-100);
   --color-brand-gray-200: var(--argus-gray-200);

@@ -1,5 +1,6 @@
 import { createError } from 'h3'
-import type { UserSession } from 'nuxt-oidc-auth/runtime/types.js'
+
+import type { UserSession } from '#oidc-auth'
 
 export function requireOperatorRole(role: string, claims: UserSession['claims']): void {
   if (role === '') {

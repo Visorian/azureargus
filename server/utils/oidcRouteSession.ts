@@ -1,7 +1,8 @@
 import { createError } from 'h3'
 import type { H3Event } from 'h3'
 import { requireUserSession } from 'nuxt-oidc-auth/runtime/server/utils/session.js'
-import type { UserSession } from 'nuxt-oidc-auth/runtime/types.js'
+
+import type { UserSession } from '#oidc-auth'
 
 import { parseDeploymentCapabilities } from './deploymentCapabilities'
 import { requireOperatorRole } from './managedSourceAccess'
