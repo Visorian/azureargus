@@ -11,11 +11,14 @@ param delegatedClientId string = ''
 @description('Optional. Stable Azure Argus container version in X.Y.Z form.')
 param targetVersion string = '0.5.0'
 
-@description('Optional. Immutable Azure Argus image reference for the hosted deployment.')
+@description('Optional. Immutable Azure Argus image reference. Set targetVersion to match this image for health checks.')
 param targetImage string = ''
 
 @description('Optional. Managed Environment name. A deployment-specific name is generated when empty.')
 param managedEnvironmentName string = ''
+
+@description('Optional. Existing Container Apps environment resource ID. When set, managedEnvironmentName is ignored.')
+param managedEnvironmentResourceId string = ''
 
 @description('Optional. Container App name. A deployment-specific name is generated when empty.')
 param applicationName string = ''
@@ -23,109 +26,43 @@ param applicationName string = ''
 @description('Optional. Custom hostname. Leave empty during initial DNS bootstrap.')
 param customDomainName string = ''
 
-var containerImage = empty(targetImage)
-  ? 'ghcr.io/visorian/azureargus:${targetVersion}'
-  : targetImage
+var containerImage = empty(targetImage) ? 'ghcr.io/visorian/azureargus:${targetVersion}' : targetImage
 var resourceSuffix = uniqueString(subscription().id, resourceGroup().id)
 var resolvedEnvironmentName = empty(managedEnvironmentName)
   ? 'azureargus-env-${resourceSuffix}'
   : managedEnvironmentName
 var resolvedApplicationName = empty(applicationName) ? 'azureargus-${resourceSuffix}' : applicationName
 
-module environment 'br/public:avm/res/app/managed-environment:0.15.0' = {
-  name: 'azureargus-environment'
-  params: {
-    appLogsConfiguration: {
-      destination: 'azure-monitor'
-    }
-    enableTelemetry: false
-    location: location
-    name: resolvedEnvironmentName
-    publicNetworkAccess: 'Enabled'
-    zoneRedundant: false
-  }
-}
+// Recovery deployments pass the version matching the selected digest. Older releases lack health routes.
+var version = split(targetVersion, '.')
+var useLegacyProbes = int(version[0]) == 0 && (int(version[1]) < 5 || (int(version[1]) == 5 && int(version[2]) == 0))
 
-module application 'br/public:avm/res/app/container-app:0.23.0' = {
-  name: 'azureargus-application'
+module application './application.bicep' = {
+  name: '${resolvedApplicationName}-deployment'
   params: {
-    activeRevisionsMode: 'Single'
-    containers: [
-      {
-        env: empty(delegatedClientId)
-          ? []
-          : [
-              {
-                name: 'NUXT_PUBLIC_LOG_ANALYTICS_DELEGATED_CLIENT_ID'
-                value: delegatedClientId
-              }
-            ]
-        image: containerImage
-        name: 'azureargus'
-        probes: [
-          {
-            failureThreshold: 30
-            httpGet: {
-              path: '/api/capabilities'
-              port: 3000
-            }
-            initialDelaySeconds: 1
-            periodSeconds: 2
-            timeoutSeconds: 2
-            type: 'Startup'
-          }
-          {
-            failureThreshold: 3
-            httpGet: {
-              path: '/api/capabilities'
-              port: 3000
-            }
-            periodSeconds: 10
-            timeoutSeconds: 2
-            type: 'Liveness'
-          }
-          {
-            failureThreshold: 3
-            httpGet: {
-              path: '/api/capabilities'
-              port: 3000
-            }
-            periodSeconds: 5
-            timeoutSeconds: 2
-            type: 'Readiness'
-          }
-        ]
-        resources: {
-          cpu: json('0.25')
-          memory: '0.5Gi'
-        }
-      }
-    ]
-    customDomains: empty(customDomainName)
-      ? null
-      : [
-          {
-            bindingType: 'Auto'
-            name: customDomainName
-          }
-        ]
-    enableTelemetry: false
-    environmentResourceId: environment.outputs.resourceId
-    ingressAllowInsecure: false
+    location: location
+    managedEnvironmentName: resolvedEnvironmentName
+    managedEnvironmentResourceId: managedEnvironmentResourceId
+    applicationName: resolvedApplicationName
+    containerImage: containerImage
+    customDomainName: customDomainName
     ingressExternal: true
-    ingressTargetPort: 3000
-    ingressTransport: 'auto'
-    location: location
-    name: resolvedApplicationName
-    scaleSettings: {
-      maxReplicas: 1
-      minReplicas: 0
+    useLegacyProbes: useLegacyProbes
+    environmentVariables: {
+      NUXT_DEPLOYMENT_MODE: 'anonymous'
+      ...(empty(delegatedClientId)
+        ? {}
+        : {
+            NUXT_PUBLIC_LOG_ANALYTICS_DELEGATED_CLIENT_ID: delegatedClientId
+          })
     }
   }
 }
 
-output applicationName string = application.outputs.name
-output applicationResourceId string = application.outputs.resourceId
-output applicationUrl string = 'https://${application.outputs.fqdn}'
-output environmentName string = environment.outputs.name
-output environmentResourceId string = environment.outputs.resourceId
+output applicationName string = application.outputs.applicationName
+output applicationResourceId string = application.outputs.applicationResourceId
+output applicationUrl string = application.outputs.applicationUrl
+output customDomainName string = customDomainName
+output legacyProbes bool = useLegacyProbes
+output environmentName string = application.outputs.environmentName
+output environmentResourceId string = application.outputs.environmentResourceId
