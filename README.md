@@ -276,6 +276,11 @@ complete OIDC configuration. Set `NUXT_REQUIRED_OPERATOR_ROLE` to enforce role m
 existing installation. Without that setting, any signed-in application user can access all configured
 sources. Login credentials alone, partial sources and invalid combinations fail readiness.
 
+**Before upgrading a self-hosted installation**, check for an Entra login client ID, client secret
+or required role without a fixed source. Earlier versions could start in temporary mode with these
+settings. Remove unused application login settings to keep temporary access, or configure a complete
+fixed source and login for managed access. The public delegated client ID alone still works.
+
 ### Temporary mode
 
 Temporary mode runs without Azure Argus login. Users provide Event Hub credential or use their own
@@ -418,8 +423,16 @@ outside the Container Apps environment. Both templates can reuse an existing env
 
 Deploy the completed parameter file with `az deployment group create --resource-group <group> --parameters infrastructure/application/managed.bicepparam`.
 Check `/api/live` for the process and `/api/ready` for configuration. Readiness returns HTTP 503 for
-invalid settings and makes no Azure calls. `/api/capabilities` still returns configuration errors
-for the recovery page. For public image overrides, set `targetVersion` to the version of the digest.
+invalid settings and makes no Azure calls. The running process still serves configuration errors at
+`/api/capabilities` for the recovery page.
+
+Container Apps [routes traffic only after readiness succeeds](https://learn.microsoft.com/en-us/azure/container-apps/health-probes).
+The previous healthy revision keeps serving during an update. On a first deployment, an unready
+revision has no public recovery page. Check the revision's system logs, verify the source and login
+settings and confirm that the identity can read each Key Vault secret. If you have console access to
+the running replica, query `http://127.0.0.1:3000/api/capabilities` there for configuration errors.
+
+For public image overrides, set `targetVersion` to the version of the digest.
 Releases through 0.5.0 use the older capabilities probe. Hosted deployments and recoveries check the
 public mode and delegated access over HTTPS on the configured custom domain.
 
