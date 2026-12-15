@@ -201,7 +201,7 @@ test('traces the selected child policy and clears stale decisions when the conne
   ).toBeVisible()
 })
 
-test('imports pasted JSON and multiple files, retains the loaded policy after invalid input, and downloads a reusable snapshot', async ({
+test('retains the policy after invalid JSON and restores the selected policy from a download', async ({
   page,
 }) => {
   await page.goto('/firewall-simulator')
@@ -224,6 +224,15 @@ test('imports pasted JSON and multiple files, retains the loaded policy after in
   await expect(page.getByText('Expected JSON', { exact: false })).toBeVisible()
   await expect(page.getByLabel('Effective processing order')).toContainText('private-https')
 
+  const policy = page.getByLabel('Evaluate policy', { exact: true })
+  await policy.click()
+  await page.getByRole('option', { name: 'restricted-workload', exact: true }).click()
+  const simulate = page.getByRole('button', { name: 'Simulate connection', exact: true })
+  const denied = page.getByRole('heading', { name: 'Deny by configured rules', exact: true })
+  await simulate.click()
+  await expect(denied).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('deny-private-https / deny-private-service')
+
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download snapshot', exact: true }).click()
   const download = await downloadPromise
@@ -241,15 +250,19 @@ test('imports pasted JSON and multiple files, retains the loaded policy after in
     mimeType: 'application/json',
     buffer: Buffer.concat(buffers),
   }
+  await policy.click()
+  await page.getByRole('option', { name: 'workload', exact: true }).click()
   await page.clock.setFixedTime(new Date('2026-11-12T10:00:00Z'))
   await page.getByLabel('Upload JSON files', { exact: true }).setInputFiles(downloadedFile)
   const fileReceipt = page.getByText('firewall-configuration.json', { exact: false })
   await expect(fileReceipt).toBeVisible()
   const firstReceipt = (await fileReceipt.textContent()) ?? ''
   await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(policy).toContainText('restricted-workload')
   await fillImportedConnection(page)
-  await page.getByRole('button', { name: 'Simulate connection' }).click()
-  await expect(page.getByRole('status')).toContainText('private-https / allow-private-service')
+  await simulate.click()
+  await expect(denied).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('deny-private-https / deny-private-service')
 
   await page.getByRole('button', { name: 'Import another configuration', exact: true }).click()
   await page.clock.setFixedTime(new Date('2026-11-12T10:01:00Z'))
@@ -257,8 +270,14 @@ test('imports pasted JSON and multiple files, retains the loaded policy after in
   await expect(fileReceipt).not.toHaveText(firstReceipt)
   await expect(page.getByRole('status')).toHaveCount(0)
   await fillImportedConnection(page)
+})
 
-  await page.getByRole('button', { name: 'Import another configuration', exact: true }).click()
+test('requires a choice for multiple policies and distinguishes duplicate policy names', async ({
+  page,
+}) => {
+  await page.goto('/firewall-simulator')
+  const policy = page.getByLabel('Evaluate policy', { exact: true })
+  const simulate = page.getByRole('button', { name: 'Simulate connection', exact: true })
   await page.getByLabel('Upload JSON files', { exact: true }).setInputFiles(
     FIREWALL_SIMULATOR_EXAMPLE.resources.map((resource, index) => ({
       name: `resource-${index}.json`,
@@ -267,28 +286,39 @@ test('imports pasted JSON and multiple files, retains the loaded policy after in
     })),
   )
   await expect(page.getByText('resource-0.json', { exact: false })).toBeVisible()
+  await expect(policy).toHaveText('Select a policy')
+  await expect(simulate).toHaveCount(0)
+  await expect(page.getByLabel('Effective processing order')).toHaveCount(0)
+  await policy.click()
+  await page.getByRole('option', { name: 'workload', exact: true }).click()
   await expect(page.getByLabel('Effective processing order')).toContainText('private-https')
   await expect(page.getByRole('status')).toHaveCount(0)
   await fillImportedConnection(page)
+  await simulate.click()
+  await expect(page.getByRole('status')).toContainText('private-https / allow-private-service')
 
   await page.getByRole('button', { name: 'Import another configuration', exact: true }).click()
-  const original = JSON.stringify(FIREWALL_SIMULATOR_EXAMPLE)
+  const original = JSON.stringify({ resources: FIREWALL_SIMULATOR_EXAMPLE.resources })
   const anotherGroup = original.replaceAll(
     '/resourceGroups/example/',
     '/resourceGroups/other-network/',
   )
   await page.getByLabel('Configuration text', { exact: true }).fill(`[${original},${anotherGroup}]`)
   await page.getByRole('button', { name: 'Load configuration', exact: true }).click()
-  await fillImportedConnection(page)
-  await page.getByLabel('Evaluate policy', { exact: true }).click()
+  await expect(policy).toHaveText('Select a policy')
+  await expect(page.getByRole('status')).toHaveCount(0)
+  await policy.click()
   const duplicatePolicies = page.getByRole('option').filter({ hasText: 'workload' })
   await expect(duplicatePolicies.filter({ hasText: 'example,' })).toHaveCount(2)
   await expect(duplicatePolicies.filter({ hasText: 'other-network,' })).toHaveCount(2)
   await page.keyboard.press('Escape')
+})
 
-  await page.getByRole('button', { name: 'Import another configuration', exact: true }).click()
+test('explains incomplete imports and lets users review the configuration', async ({ page }) => {
+  await page.goto('/firewall-simulator')
   await page.getByLabel('Configuration text', { exact: true }).fill(
     JSON.stringify({
+      ...FIREWALL_SIMULATOR_EXAMPLE,
       resources: FIREWALL_SIMULATOR_EXAMPLE.resources.filter(
         (resource) => resource['type'] !== 'Microsoft.Network/ipGroups',
       ),

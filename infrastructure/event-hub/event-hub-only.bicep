@@ -1,5 +1,8 @@
 targetScope = 'resourceGroup'
 
+@description('Region for the namespace. Select the firewall region when adding diagnostics later.')
+param location string = resourceGroup().location
+
 @description('Name of the Event Hub created for Azure Argus.')
 @minLength(1)
 @maxLength(256)
@@ -18,7 +21,7 @@ module eventHubResources './event-hub.bicep' = {
     eventHubName: eventHubName
     eventHubNamespaceName: eventHubNamespaceName
     eventHubRetentionHours: eventHubRetentionHours
-    location: resourceGroup().location
+    location: location
   }
 }
 
@@ -26,5 +29,6 @@ output eventHubNamespaceName string = eventHubResources.outputs.eventHubNamespac
 output eventHubNamespaceResourceId string = eventHubResources.outputs.eventHubNamespaceResourceId
 output eventHubName string = eventHubResources.outputs.eventHubName
 output eventHubResourceId string = eventHubResources.outputs.eventHubResourceId
+output diagnosticAuthorizationRuleResourceId string = eventHubResources.outputs.diagnosticAuthorizationRuleResourceId
 output listenerAuthorizationRuleName string = eventHubResources.outputs.listenerAuthorizationRuleName
 output listenerAuthorizationRuleResourceId string = eventHubResources.outputs.listenerAuthorizationRuleResourceId

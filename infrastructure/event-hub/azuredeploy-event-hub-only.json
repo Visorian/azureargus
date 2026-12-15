@@ -5,10 +5,17 @@
     "_generator": {
       "name": "bicep",
       "version": "0.46.1.21595",
-      "templateHash": "13712523671156245507"
+      "templateHash": "2371160893376417624"
     }
   },
   "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Region for the namespace. Select the firewall region when adding diagnostics later."
+      }
+    },
     "eventHubName": {
       "type": "string",
       "defaultValue": "azureargus",
@@ -52,7 +59,7 @@
             "value": "[parameters('eventHubRetentionHours')]"
           },
           "location": {
-            "value": "[resourceGroup().location]"
+            "value": "[parameters('location')]"
           }
         },
         "template": {
@@ -190,6 +197,10 @@
     "eventHubResourceId": {
       "type": "string",
       "value": "[reference(resourceId('Microsoft.Resources/deployments', format('azureargus-event-hub-{0}', uniqueString(deployment().name, variables('eventHubNamespaceName'), parameters('eventHubName')))), '2025-04-01').outputs.eventHubResourceId.value]"
+    },
+    "diagnosticAuthorizationRuleResourceId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('azureargus-event-hub-{0}', uniqueString(deployment().name, variables('eventHubNamespaceName'), parameters('eventHubName')))), '2025-04-01').outputs.diagnosticAuthorizationRuleResourceId.value]"
     },
     "listenerAuthorizationRuleName": {
       "type": "string",

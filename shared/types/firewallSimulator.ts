@@ -50,12 +50,14 @@ export interface SimulatorIpGroup {
 }
 
 export interface FirewallSnapshot {
+  selectedPolicyId?: string
   policies: SimulatorPolicy[]
   ipGroups: SimulatorIpGroup[]
   diagnostics: string[]
 }
 
 export interface FirewallExport {
+  selectedPolicyId?: string
   resources: FirewallJsonObject[]
 }
 

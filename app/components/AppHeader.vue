@@ -4,7 +4,7 @@ import { identityLabel } from '~/utils/identityLabel'
 const runtimeConfig = useRuntimeConfig()
 const deployment = useDeploymentCapabilities()
 const { loggedIn, logout, user } = useOidcAuth()
-const managed = computed(() => deployment.capabilities.value?.mode === 'managed')
+const managed = computed(() => deployment.capabilities.value?.applicationLoginRequired === true)
 const identity = computed(() =>
   managed.value ? identityLabel(user.value, loggedIn.value) : 'Temporary session',
 )

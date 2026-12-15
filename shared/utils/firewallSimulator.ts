@@ -29,6 +29,8 @@ const TRAILING_DOT = /\.$/u
 const BOM = /^\uFEFF/u
 const CIDR_PREFIX = /^\d{1,2}$/u
 const FLOW_PORT = /^\d{1,5}$/u
+const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu
+const DNS_SUFFIX = /\.[a-z][a-z0-9-]*$/iu
 const GROUP_ID_SEPARATOR = '/rulecollectiongroups/'
 const IPV4_PART = /^(?:0|[1-9]\d{0,2})$/u
 const PORT_RANGE = /^(\d+)(?:-(\d+))?$/u
@@ -38,6 +40,11 @@ const GROUP_PATH = /(?:^|\/)firewallpolicies\/([^/]+)\/rulecollectiongroups\/([^
 interface ImportedResource {
   resource: FirewallJsonObject
   owner?: string
+}
+
+interface ImportedSnapshot {
+  resources: ImportedResource[]
+  selectedPolicyId?: string
 }
 
 interface MatchResult {
@@ -91,11 +98,7 @@ function strings(value: unknown, label: string): string[] {
   if (value === undefined || value === null) {
     return []
   }
-  const values = array(value, label)
-  if (!values.every((item): item is string => typeof item === 'string' && item.trim().length > 0)) {
-    throw new Error(`${label} must contain non-empty strings.`)
-  }
-  return values.map((item) => item.trim())
+  return array(value, label).map((item) => requiredText(item, label))
 }
 
 function requiredText(value: unknown, label: string): string {
@@ -161,10 +164,10 @@ function resourceKind(value: FirewallJsonObject): string {
   return ''
 }
 
-function collectResources(value: unknown, resources: ImportedResource[], owner?: string): void {
+function collectResources(value: unknown, imported: ImportedSnapshot, owner?: string): void {
   if (Array.isArray(value)) {
     for (const item of value) {
-      collectResources(item, resources, owner)
+      collectResources(item, imported, owner)
     }
     return
   }
@@ -178,30 +181,41 @@ function collectResources(value: unknown, resources: ImportedResource[], owner?:
       'This REST response has a nextLink. Fetch all pages and import their resource objects together.',
     )
   }
+  if (value['selectedPolicyId'] !== undefined) {
+    const id = requiredText(value['selectedPolicyId'], 'selectedPolicyId')
+    if (imported.selectedPolicyId !== undefined && key(imported.selectedPolicyId) !== key(id)) {
+      throw new Error('Imported bundles have conflicting selectedPolicyId values.')
+    }
+    imported.selectedPolicyId = id
+  }
   const kind = resourceKind(value)
   if (kind === POLICY_TYPE) {
-    const name = text(value['name']) ?? lastName(requiredText(value['id'], 'Policy ID or name'))
-    const id = text(value['id']) ?? `Microsoft.Network/firewallPolicies/${name}`
-    resources.push({ resource: { ...value, id, name } })
+    const suppliedId =
+      value['id'] === undefined
+        ? undefined
+        : requiredText(value['id'], 'Policy ID').replace(TRAILING_SLASH, '')
+    const name = requiredText(value['name'] ?? lastName(suppliedId ?? ''), 'Policy name')
+    const id = suppliedId ?? `Microsoft.Network/firewallPolicies/${name}`
+    if (POLICY_PATH.test(id) && key(name) !== key(lastName(id))) {
+      throw new Error(`Policy name ${name} conflicts with its ID ${id}.`)
+    }
+    imported.resources.push({ resource: { ...value, id, name } })
     const fields = properties(value)
     for (const field of ['ruleCollectionGroups', 'groups', 'resources']) {
       const children = fields[field]
       if (!Array.isArray(children)) {
         continue
       }
-      const definitions = children.filter(
-        (child) =>
-          record(child) &&
-          (resourceKind(child) !== '' || Array.isArray(properties(child)['ruleCollections'])),
-      )
-      for (const child of definitions) {
-        collectResources(child, resources, id)
+      for (const child of children) {
+        if (record(child) && (field === 'resources' || 'ruleCollections' in properties(child))) {
+          collectResources(child, imported, id)
+        }
       }
     }
     return
   }
   if (kind === GROUP_TYPE || kind === IP_GROUP_TYPE) {
-    resources.push({ owner, resource: value })
+    imported.resources.push({ owner, resource: value })
     return
   }
   let foundContainer = false
@@ -215,7 +229,7 @@ function collectResources(value: unknown, resources: ImportedResource[], owner?:
   ]) {
     if (Array.isArray(value[field])) {
       foundContainer = true
-      collectResources(value[field], resources, owner)
+      collectResources(value[field], imported, owner)
     }
   }
   if (!foundContainer && text(value['type']) === undefined) {
@@ -243,6 +257,49 @@ function parseRuleType(value: unknown): SimulatorRuleType | undefined {
       return undefined
     }
   }
+}
+
+function validPort(value: string): boolean {
+  return FLOW_PORT.test(value) && Number(value) >= 1 && Number(value) <= 65_535
+}
+
+function validHostname(hostname: string): boolean {
+  return hostname.length <= 253 && hostname.split('.').every((label) => DNS_LABEL.test(label))
+}
+
+function hasTranslationTarget(value: unknown): boolean {
+  // An unused field may be blank. Keep malformed non-string values visible to validation.
+  return typeof value === 'string'
+    ? text(value) !== undefined
+    : value !== undefined && value !== null
+}
+
+function translatedEndpoint(fields: FirewallJsonObject, name: string): string {
+  const address = fields['translatedAddress']
+  const fqdn = fields['translatedFqdn']
+  const hasAddress = hasTranslationTarget(address)
+  const hasFqdn = hasTranslationTarget(fqdn)
+  if (hasAddress === hasFqdn) {
+    throw new Error(`DNAT rule ${name} needs exactly one translatedAddress or translatedFqdn.`)
+  }
+  let target: string
+  if (hasAddress) {
+    target = requiredText(address, `${name} translatedAddress`)
+    if (ipv4(target) === undefined) {
+      throw new Error(`DNAT rule ${name} needs an IPv4 translatedAddress.`)
+    }
+  } else {
+    target = requiredText(fqdn, `${name} translatedFqdn`)
+    const hostname = target.replace(TRAILING_DOT, '')
+    if (!validHostname(hostname) || !DNS_SUFFIX.test(hostname)) {
+      throw new Error(`DNAT rule ${name} needs a valid translatedFqdn.`)
+    }
+  }
+  const port = requiredText(fields['translatedPort'], `${name} translatedPort`)
+  if (!validPort(port)) {
+    throw new Error(`DNAT rule ${name} needs a translatedPort from 1 to 65535.`)
+  }
+  return `${target}:${port}`
 }
 
 function normalizeRule(value: unknown, collectionType?: SimulatorRuleType): SimulatorRule {
@@ -337,12 +394,8 @@ function normalizeRule(value: unknown, collectionType?: SimulatorRuleType): Simu
     ) {
       throw new Error(`Rule ${name} needs a destination.`)
     }
-    if (
-      ruleType === 'DNAT' &&
-      text(fields['translatedAddress']) === undefined &&
-      text(fields['translatedFqdn']) === undefined
-    ) {
-      throw new Error(`DNAT rule ${name} needs translatedAddress or translatedFqdn.`)
+    if (ruleType === 'DNAT') {
+      translatedEndpoint(fields, name)
     }
   }
   return { name, properties: fields, ruleType }
@@ -388,11 +441,37 @@ function normalizeCollection(value: unknown): SimulatorRuleCollection | undefine
   return { action, name, priority: collectionPriority, rules, ruleType }
 }
 
-function normalizeGroup(resource: FirewallJsonObject): SimulatorRuleCollectionGroup {
-  const fields = properties(resource)
-  const name = lastName(
-    requiredText(resource['name'] ?? resource['id'], 'Rule collection group name'),
+function collectionGroupId(policy: SimulatorPolicy, name: string): string {
+  return `${policy.id}/ruleCollectionGroups/${name}`
+}
+
+function collectionGroupIdentity(policy: SimulatorPolicy, resource: FirewallJsonObject) {
+  const label = `Policy ${policy.name} rule collection group`
+  const qualifiedName = requiredText(resource['name'] ?? resource['id'], label).replace(
+    TRAILING_SLASH,
+    '',
   )
+  const name = requiredText(lastName(qualifiedName), label)
+  const id = collectionGroupId(policy, name)
+  const policyId = properties(resource)['policyId']
+  if (
+    (resource['id'] !== undefined && key(requiredText(resource['id'], label)) !== key(id)) ||
+    (policyId !== undefined && key(requiredText(policyId, label)) !== key(policy.id)) ||
+    (qualifiedName.includes('/') &&
+      key(qualifiedName) !== key(`${policy.name}/${name}`) &&
+      key(qualifiedName) !== key(id))
+  ) {
+    throw new Error(`${label} ${name} has a conflicting ID, name or owning policy.`)
+  }
+  return { id, name }
+}
+
+function normalizeGroup(
+  resource: FirewallJsonObject,
+  policy: SimulatorPolicy,
+): SimulatorRuleCollectionGroup {
+  const fields = properties(resource)
+  const { name } = collectionGroupIdentity(policy, resource)
   const collections: SimulatorRuleCollection[] = []
   const priorities = new Set<number>()
   for (const value of array(fields['ruleCollections'], `${name} ruleCollections`)) {
@@ -408,16 +487,39 @@ function normalizeGroup(resource: FirewallJsonObject): SimulatorRuleCollectionGr
   return { collections, name, priority: priority(fields['priority'], `${name} priority`) }
 }
 
-function policyReference(value: unknown): string | undefined {
-  if (record(value)) {
-    return text(value['id'])
+function policyReference(fields: FirewallJsonObject): string | undefined {
+  const reference = fields['basePolicy']
+  const alias = fields['basePolicyId']
+  const baseId =
+    reference === null || reference === undefined
+      ? undefined
+      : requiredText(record(reference) ? reference['id'] : reference, 'basePolicy ID')
+  const aliasId =
+    alias === null || alias === undefined ? undefined : requiredText(alias, 'basePolicyId')
+  if (baseId !== undefined && aliasId !== undefined && key(baseId) !== key(aliasId)) {
+    throw new Error('The basePolicy and basePolicyId references disagree.')
   }
-  return text(value)
+  const id = baseId ?? aliasId
+  if (id !== undefined && !POLICY_PATH.test(key(id))) {
+    throw new Error('basePolicy must reference a firewall policy ID.')
+  }
+  return id
+}
+
+function selectedPolicyId(policies: SimulatorPolicy[], id?: string): string | undefined {
+  if (id === undefined) {
+    return undefined
+  }
+  const policy = policies.find((candidate) => key(candidate.id) === key(id))
+  if (!policy) {
+    throw new Error('selectedPolicyId must identify an imported firewall policy.')
+  }
+  return policy.id
 }
 
 function findPolicy(policies: SimulatorPolicy[], id: string): SimulatorPolicy | undefined {
   const exact = policies.find((policy) => key(policy.id) === key(id))
-  if (exact) {
+  if (exact || id.includes('/')) {
     return exact
   }
   const candidates = policies.filter(
@@ -427,23 +529,24 @@ function findPolicy(policies: SimulatorPolicy[], id: string): SimulatorPolicy | 
 }
 
 export function normalizeFirewallSnapshot(value: unknown): FirewallSnapshot {
-  const resources: ImportedResource[] = []
-  collectResources(value, resources)
+  const imported: ImportedSnapshot = { resources: [] }
+  collectResources(value, imported)
+  const { resources } = imported
   const policies: SimulatorPolicy[] = []
   const ipGroups: SimulatorIpGroup[] = []
   const diagnostics: string[] = []
-  const policyResources = new Map<string, FirewallJsonObject>()
+  const policyIds = new Set<string>()
   for (const { resource } of resources) {
     const kind = resourceKind(resource)
     const fields = properties(resource)
     if (kind === POLICY_TYPE) {
       const id = requiredText(resource['id'], 'Policy ID')
-      if (policyResources.has(key(id))) {
+      if (policyIds.has(key(id))) {
         throw new Error(`Policy ${id} occurs more than once. Import one snapshot per resource.`)
       }
-      policyResources.set(key(id), resource)
+      policyIds.add(key(id))
       policies.push({
-        basePolicyId: policyReference(fields['basePolicy']) ?? text(fields['basePolicyId']),
+        basePolicyId: policyReference(fields),
         groups: [],
         groupsComplete: false,
         id,
@@ -467,7 +570,6 @@ export function normalizeFirewallSnapshot(value: unknown): FirewallSnapshot {
       'No firewall policies found. Include each policy object along with its rule collection groups and IP groups.',
     )
   }
-  const loadedGroups = new Map<string, Set<string>>()
   for (const { resource, owner } of resources) {
     if (resourceKind(resource) !== GROUP_TYPE) {
       continue
@@ -495,7 +597,7 @@ export function normalizeFirewallSnapshot(value: unknown): FirewallSnapshot {
         `Cannot associate collection group ${name ?? '(unnamed)'} with an imported policy. Include its full ID or policyId.`,
       )
     }
-    const group = normalizeGroup(resource)
+    const group = normalizeGroup(resource, policy)
     if (
       policy.groups.some(
         (existing) =>
@@ -507,25 +609,32 @@ export function normalizeFirewallSnapshot(value: unknown): FirewallSnapshot {
       )
     }
     policy.groups.push(group)
-    const loaded = loadedGroups.get(key(policy.id)) ?? new Set<string>()
-    loaded.add(key(group.name))
-    loadedGroups.set(key(policy.id), loaded)
   }
   for (const policy of policies) {
-    const fields = properties(policyResources.get(key(policy.id)) ?? {})
-    const referencedGroups = fields['ruleCollectionGroups'] ?? fields['groups']
-    const loaded = loadedGroups.get(key(policy.id)) ?? new Set<string>()
-    if (Array.isArray(referencedGroups)) {
-      const missing = referencedGroups.filter((group) => {
-        if (!record(group)) {
-          throw new Error(
-            `Policy ${policy.name} contains an invalid rule collection group reference.`,
-          )
-        }
-        const name = text(group['name']) ?? text(group['id'])
-        return name === undefined || !loaded.has(key(lastName(name)))
-      })
-      policy.groupsComplete = missing.length === 0
+    const referencedGroups = policy.settings['ruleCollectionGroups'] ?? policy.settings['groups']
+    if (referencedGroups !== undefined && referencedGroups !== null) {
+      const references = array(referencedGroups, `${policy.name} ruleCollectionGroups`).map(
+        (group) => {
+          if (
+            !record(group) ||
+            (group['id'] === undefined && !Array.isArray(properties(group)['ruleCollections']))
+          ) {
+            throw new Error(
+              `Policy ${policy.name} contains an invalid rule collection group reference.`,
+            )
+          }
+          return { id: collectionGroupIdentity(policy, group).id }
+        },
+      )
+      const declared = new Set(references.map((group) => key(group.id)))
+      if (declared.size !== references.length) {
+        throw new Error(`Policy ${policy.name} has duplicate rule collection group references.`)
+      }
+      policy.groupsComplete =
+        declared.size === policy.groups.length &&
+        policy.groups.every((group) => declared.has(key(collectionGroupId(policy, group.name))))
+      // Preserve the declared set independently of loaded definitions, even for partial exports.
+      policy.settings = { ...policy.settings, ruleCollectionGroups: references }
     }
     if (!policy.groupsComplete) {
       diagnostics.push(
@@ -533,7 +642,12 @@ export function normalizeFirewallSnapshot(value: unknown): FirewallSnapshot {
       )
     }
   }
-  return { diagnostics, ipGroups, policies }
+  return {
+    diagnostics,
+    ipGroups,
+    policies,
+    selectedPolicyId: selectedPolicyId(policies, imported.selectedPolicyId),
+  }
 }
 
 export function parseFirewallSnapshot(input: string): FirewallSnapshot {
@@ -808,19 +922,15 @@ function portMatches(pattern: string, target: string): boolean | undefined {
 function fqdnMatches(pattern: string, host: string): boolean | undefined {
   const normalizedPattern = pattern.toLowerCase().replace(TRAILING_DOT, '')
   const normalizedHost = host.toLowerCase().replace(TRAILING_DOT, '')
-  if (!normalizedHost) {
+  const wildcard = normalizedPattern.startsWith('*')
+  // Replace only the supported leading wildcard before checking the DNS labels.
+  const hostname = wildcard ? `x${normalizedPattern.slice(1)}` : normalizedPattern
+  if (!validHostname(normalizedHost) || !validHostname(hostname)) {
     return undefined
   }
-  if (normalizedPattern === '*') {
-    return true
-  }
-  if (!normalizedPattern.includes('*')) {
-    return normalizedPattern === normalizedHost
-  }
-  if (normalizedPattern.startsWith('*') && !normalizedPattern.slice(1).includes('*')) {
-    return normalizedHost.endsWith(normalizedPattern.slice(1))
-  }
-  return undefined
+  return wildcard
+    ? normalizedHost.endsWith(normalizedPattern.slice(1))
+    : normalizedPattern === normalizedHost
 }
 
 function matchStatus(value: boolean | undefined): MatchResult['status'] {
@@ -935,7 +1045,10 @@ function applicationMatch(
         : 'URL filtering, FQDN tags, and web categories require live classification or TLS inspection data.'
   }
   if (target === undefined && !dynamicTargets && destinationAddresses.length === 0) {
-    targetReason = 'Supply the HTTP Host, HTTPS SNI, or MSSQL target FQDN to evaluate this rule.'
+    targetReason =
+      traffic.targetFqdn.trim() === ''
+        ? 'Supply the HTTP Host, HTTPS SNI, or MSSQL target FQDN to evaluate this rule.'
+        : 'The application hostname or configured FQDN pattern is unsupported.'
   }
   return conjunction([
     source,
@@ -1003,12 +1116,7 @@ export function validateFirewallTraffic(traffic: SimulatorTraffic): FirewallTraf
   if (ipv4(traffic.destinationIp) === undefined) {
     errors.destinationIp = 'Enter a valid IPv4 destination address, for example 10.30.0.4.'
   }
-  if (
-    traffic.protocol !== 'ICMP' &&
-    (!FLOW_PORT.test(traffic.destinationPort) ||
-      Number(traffic.destinationPort) < 1 ||
-      Number(traffic.destinationPort) > 65_535)
-  ) {
+  if (traffic.protocol !== 'ICMP' && !validPort(traffic.destinationPort)) {
     errors.destinationPort = 'Enter a destination port from 1 to 65535.'
   }
   if (
@@ -1060,16 +1168,13 @@ export function simulateFirewallTraffic(
             warnings,
           }
         }
-        const translatedAddress =
-          text(rule.properties['translatedAddress']) ?? text(rule.properties['translatedFqdn'])
-        const translatedPort = text(rule.properties['translatedPort'])
         return {
           cause: 'rule-match',
           summary: `${collection.name} / ${rule.name} (${collection.policyName}${collection.inherited ? ', inherited' : ''}) is the first matching rule. Configured-rule processing stops here.`,
           trace,
           translation:
             collection.action === 'DNAT'
-              ? `${translatedAddress ?? '(unknown target)'}:${translatedPort ?? traffic.destinationPort}`
+              ? translatedEndpoint(rule.properties, rule.name)
               : undefined,
           verdict: collection.action,
           warnings,
@@ -1126,14 +1231,18 @@ export function exportFirewallSnapshot(snapshot: FirewallSnapshot): FirewallExpo
     const settings = Object.fromEntries(
       Object.entries(policy.settings).filter(
         ([field]) =>
-          !['id', 'name', 'type', 'properties', 'resources', 'groups', 'basePolicyId'].includes(
-            field,
-          ),
+          ![
+            'id',
+            'name',
+            'type',
+            'properties',
+            'resources',
+            'groups',
+            'basePolicyId',
+            'selectedPolicyId',
+          ].includes(field),
       ),
     )
-    const groups = policy.groups.map((group) => ({
-      id: `${policy.id}/ruleCollectionGroups/${group.name}`,
-    }))
     resources.push({
       id: policy.id,
       name: policy.name,
@@ -1141,12 +1250,11 @@ export function exportFirewallSnapshot(snapshot: FirewallSnapshot): FirewallExpo
       properties: {
         ...settings,
         basePolicy: policy.basePolicyId === undefined ? undefined : { id: policy.basePolicyId },
-        ruleCollectionGroups: policy.groupsComplete ? groups : settings['ruleCollectionGroups'],
       },
     })
     for (const group of policy.groups) {
       resources.push({
-        id: `${policy.id}/ruleCollectionGroups/${group.name}`,
+        id: collectionGroupId(policy, group.name),
         name: group.name,
         type: 'Microsoft.Network/firewallPolicies/ruleCollectionGroups',
         properties: {
@@ -1178,5 +1286,8 @@ export function exportFirewallSnapshot(snapshot: FirewallSnapshot): FirewallExpo
       properties: { ipAddresses: group.addresses },
     })
   }
-  return { resources }
+  return {
+    resources,
+    selectedPolicyId: selectedPolicyId(snapshot.policies, snapshot.selectedPolicyId),
+  }
 }

@@ -39,6 +39,9 @@ describe('deployment capabilities', () => {
   it('uses anonymous mode when all data-source configuration is absent', () => {
     expect(parse({})).toStrictEqual({
       mode: 'anonymous',
+      applicationLoginRequired: false,
+      temporaryEventHubAvailable: true,
+      liveFirewallReadAvailable: false,
       eventHubAvailable: false,
       predefinedLogAnalyticsAvailable: false,
       temporaryLogAnalyticsAuthAvailable: false,
@@ -57,9 +60,60 @@ describe('deployment capabilities', () => {
       }),
     ).toStrictEqual({
       mode: 'anonymous',
+      applicationLoginRequired: false,
+      temporaryEventHubAvailable: true,
+      liveFirewallReadAvailable: true,
       eventHubAvailable: false,
       predefinedLogAnalyticsAvailable: false,
       temporaryLogAnalyticsAuthAvailable: true,
+      errors: [],
+    })
+  })
+
+  it.each([
+    { oidc: validOidc },
+    { oidc: { providers: { entra: { clientId: validOidc.providers.entra.clientId } } } },
+    { deploymentMode: 'managed' },
+    {
+      deploymentMode: 'managed',
+      eventHub: validEventHub,
+      oidc: validOidc,
+      requiredOperatorRole: ' ',
+    },
+    { deploymentMode: 'anonymous', eventHub: validEventHub, oidc: validOidc },
+    { deploymentMode: 'anonymous', requiredOperatorRole: 'Operator' },
+    { deploymentMode: 'unknown' },
+    { deploymentMode: false },
+  ])(
+    'does not silently enable temporary access when deployment settings disagree (%#)',
+    (config) => {
+      expect(parse(config)).toMatchObject({
+        mode: 'invalid',
+        eventHubAvailable: false,
+        predefinedLogAnalyticsAvailable: false,
+        temporaryEventHubAvailable: false,
+        temporaryLogAnalyticsAuthAvailable: false,
+        liveFirewallReadAvailable: false,
+      })
+    },
+  )
+
+  it('keeps browser credentials and live discovery off in a mixed managed deployment', () => {
+    const result = parse({
+      deploymentMode: 'managed',
+      requiredOperatorRole: 'Argus.Operator',
+      eventHub: validEventHub,
+      oidc: validOidc,
+      public: { logAnalyticsDelegated: { clientId: validLogAnalytics.clientId } },
+    })
+    expect(result).toStrictEqual({
+      mode: 'managed',
+      applicationLoginRequired: true,
+      eventHubAvailable: true,
+      predefinedLogAnalyticsAvailable: false,
+      temporaryEventHubAvailable: false,
+      temporaryLogAnalyticsAuthAvailable: false,
+      liveFirewallReadAvailable: false,
       errors: [],
     })
   })

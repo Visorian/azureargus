@@ -98,6 +98,7 @@ describe('Azure Firewall policy export reader', () => {
       fetchImplementation,
     )
 
+    expect(result.selectedPolicyId).toBeUndefined()
     expect(result.resources.map((resource) => resource['id'])).toStrictEqual(
       expect.arrayContaining([
         firewallId,
@@ -120,6 +121,71 @@ describe('Azure Firewall policy export reader', () => {
         redirect: 'error',
       })
     }
+  })
+
+  it('selects one unique target even when it is attached to a firewall and inherits a base policy', async () => {
+    const fetchImplementation = mockAzureFetch((input) => {
+      const path = new URL(requestUrl(input)).pathname
+      if (path.endsWith('/ruleCollectionGroups')) {
+        return Response.json({ value: [] })
+      }
+      if (path === firewallId) {
+        return armResponse(firewallId, { firewallPolicy: { id: childId.toUpperCase() } })
+      }
+      return path === rootId
+        ? armResponse(rootId)
+        : armResponse(childId, { basePolicy: { id: rootId } })
+    })
+    const result = await readAzureFirewallExport(
+      [firewallId, childId],
+      'token',
+      signal(),
+      fetchImplementation,
+    )
+    expect(result.selectedPolicyId).toBe(childId)
+  })
+
+  it('rejects extra listed groups when the policy declares an empty set', async () => {
+    const fetchImplementation = mockAzureFetch((input) => {
+      return new URL(requestUrl(input)).pathname.endsWith('/ruleCollectionGroups')
+        ? Response.json({ value: [{ id: `${rootId}/ruleCollectionGroups/extra` }] })
+        : armResponse(rootId, { ruleCollectionGroups: [] })
+    })
+    await expect(
+      readAzureFirewallExport([rootId], 'token', signal(), fetchImplementation),
+    ).rejects.toMatchObject({ status: 502 })
+  })
+
+  it.each([{ name: 'other' }, { policyId: childId }])(
+    'rejects conflicting metadata on a declared group reference (%j)',
+    async (metadata) => {
+      const id = `${rootId}/ruleCollectionGroups/egress`
+      const fetchImplementation = mockAzureFetch((input) => {
+        return new URL(requestUrl(input)).pathname.endsWith('/ruleCollectionGroups')
+          ? Response.json({ value: [{ id }] })
+          : armResponse(rootId, { ruleCollectionGroups: [{ id, ...metadata }] })
+      })
+      await expect(
+        readAzureFirewallExport([rootId], 'token', signal(), fetchImplementation),
+      ).rejects.toMatchObject({ status: 502 })
+    },
+  )
+
+  it('rejects repeated group IDs across pages', async () => {
+    const group = { id: `${rootId}/ruleCollectionGroups/egress` }
+    const nextLink = `${managementOrigin}${rootId}/ruleCollectionGroups?page=2`
+    const fetchImplementation = mockAzureFetch((input) => {
+      const url = requestUrl(input)
+      if (url === nextLink) {
+        return Response.json({ value: [{ id: group.id.toUpperCase() }] })
+      }
+      return new URL(url).pathname.endsWith('/ruleCollectionGroups')
+        ? Response.json({ value: [group], nextLink })
+        : armResponse(rootId, { ruleCollectionGroups: [group] })
+    })
+    await expect(
+      readAzureFirewallExport([rootId], 'token', signal(), fetchImplementation),
+    ).rejects.toThrow('duplicate rule collection group')
   })
 
   it('rejects invalid IDs before requesting an access-controlled resource', async () => {

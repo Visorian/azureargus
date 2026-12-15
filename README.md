@@ -62,12 +62,14 @@ For application rules, choose the application protocol and enter the client's ho
 processing positions. CIDRs and ranges are supported in policy rules and IP groups, while each
 connection test uses a single source address.
 Each import starts with blank source and destination fields. **Use example** fills a sample connection.
+When a bundle contains several policies and no selected target, choose a policy before simulating.
+**Download snapshot** saves the selected policy ID so you can test the same policy after reimport.
 
 Paste Azure CLI or REST JSON, upload JSON files together, or connect to Azure and enter policy or
 policy-backed firewall resource IDs. Live loading reads each selected policy, its ancestors, all
 collection groups, and referenced IP groups. It uses the same browser Azure sign-in configuration
-as delegated Log Analytics and requires read access to those resources. It does not change Azure
-resources. Import and simulation also work without Azure sign-in.
+as delegated Log Analytics in temporary mode and requires read access to those resources. Managed
+deployments support file and text imports. Import and simulation work without signing in to Azure.
 
 For offline imports, choose **Get export command**. Enter a firewall name, a policy name, or both.
 Subscription and resource group are optional. Choose Azure CLI in Bash,
@@ -85,8 +87,9 @@ A policy export alone contains references rather than the rules. Separate JSON r
 pasted one after another or wrapped in a `resources` array. ARM template imports require resolved
 values. Definite results require a complete `ruleCollectionGroups` reference list on every policy.
 A template or projection without that list remains indeterminate, even if it contains nested groups.
-The export command and live loader include the list. **Download snapshot** saves a resource bundle for
-later import.
+The export command and live loader include the list. The declared group IDs must match the loaded
+groups for each policy. Resolve ARM expressions and supply a valid translation target and port for
+each DNAT rule before importing.
 
 The simulator evaluates new connections against configured DNAT, network, and application rules.
 It shows unresolved matches when a result depends on missing data, service tags, firewall DNS,
@@ -174,6 +177,13 @@ In portal, choose Event Hubs resource group as deployment resource group. Both t
 - **Event Hub name** (default `azureargus`).
 - **Event Hub retention hours** (default `1`, range `1`–`168`).
 
+For Event Hub only, **Location** defaults to the resource group's region. Choose the firewall's
+region if you plan to add forwarding later. To attach diagnostics to a compatible existing hub,
+deploy [the diagnostic setting](./infrastructure/event-hub/diagnostic-setting.bicep) in the firewall
+resource group. Supply the firewall name, a new diagnostic setting name, the hub name and a namespace
+authorization rule ID for Azure Monitor. The hub-only deployment provides that ID as
+`diagnosticAuthorizationRuleResourceId`. Keep using the separate listen-only policy in Azure Argus.
+
 Diagnostics template also requires:
 
 - **Firewall resource group name**.
@@ -255,11 +265,21 @@ Log delivery can take up to 30 minutes after diagnostic settings change.
 | Credential lifetime    | Browser memory unless Event Hub credential is remembered | Server environment; never returned to browser |
 | Available data sources | Event Hub plus optional delegated Log Analytics          | Only fully configured fixed sources           |
 
-Setting any `NUXT_EVENT_HUB_*` or `NUXT_LOG_ANALYTICS_*` value selects managed mode and requires
-complete OIDC login configuration. Partial or malformed fixed-source groups make deployment invalid;
-Azure Argus does not fall back to temporary mode. `NUXT_PUBLIC_LOG_ANALYTICS_DELEGATED_CLIENT_ID`
-alone keeps temporary mode. Managed deployment does not retain temporary access to sources that are
-not configured.
+Set `NUXT_DEPLOYMENT_MODE=anonymous` for temporary mode or `NUXT_DEPLOYMENT_MODE=managed` for
+fixed sources with application login and an operator role. The public and managed templates set this
+value. An explicit anonymous deployment rejects fixed sources and application login credentials.
+Managed deployments disable temporary Event Hub, delegated Log Analytics and live policy reads even
+when a public client ID is present.
+
+Existing installations that omit the mode still infer it from their settings. Fixed sources require
+complete OIDC configuration. Set `NUXT_REQUIRED_OPERATOR_ROLE` to enforce role membership on an
+existing installation. Without that setting, any signed-in application user can access all configured
+sources. Login credentials alone, partial sources and invalid combinations fail readiness.
+
+**Before upgrading a self-hosted installation**, check for an Entra login client ID, client secret
+or required role without a fixed source. Earlier versions could start in temporary mode with these
+settings. Remove unused application login settings to keep temporary access, or configure a complete
+fixed source and login for managed access. The public delegated client ID alone still works.
 
 ### Temporary mode
 
@@ -317,10 +337,21 @@ values.
 
 #### Configure application login
 
-Create separate Entra app registration for Azure Argus login. Add **Web** redirect URI matching
-`https://YOUR_APP/auth/entra/callback`, create client secret, then set:
+Create a separate single-tenant Entra app registration for Azure Argus login. Register
+`https://YOUR_APP/auth/entra/callback` as a **Web** redirect URI. Under **Authentication**, enable
+**ID tokens** for [hybrid flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)
+(`code id_token`). Create a client secret for the login application.
+
+Define an [app role](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-app-roles-in-apps)
+for users and groups. In the enterprise application, set **Assignment required?** to **Yes** and
+assign that role to the operators who may read **all configured sources**. Set the exact role value
+below. The server checks the session's role claim on managed data requests and stream revalidation.
+Data access uses the deployment's credentials, independent of each operator's personal Azure roles.
+Use separate deployments for audiences with different data access requirements.
 
 ```dotenv
+NUXT_DEPLOYMENT_MODE=managed
+NUXT_REQUIRED_OPERATOR_ROLE=AzureArgus.Operator
 NUXT_OIDC_PROVIDERS_ENTRA_CLIENT_ID=<login-application-client-id>
 NUXT_OIDC_PROVIDERS_ENTRA_CLIENT_SECRET=<login-client-secret>
 NUXT_OIDC_PROVIDERS_ENTRA_REDIRECT_URI=https://YOUR_APP/auth/entra/callback
@@ -331,8 +362,8 @@ NUXT_OIDC_AUTH_SESSION_SECRET=<random-string-at-least-32-characters>
 NUXT_OIDC_TOKEN_KEY=<base64-encoded-32-byte-key>
 ```
 
-Optional logout endpoint uses `NUXT_OIDC_PROVIDERS_ENTRA_LOGOUT_URL`. Login application only
-authenticates Azure Argus users; it does not authorize Log Analytics or Event Hub access.
+The optional logout endpoint uses `NUXT_OIDC_PROVIDERS_ENTRA_LOGOUT_URL`. Keep session keys stable
+across restarts and store them with the other server secrets.
 
 #### Configure fixed data sources
 
@@ -377,6 +408,33 @@ ID** empty for Event Hub-only use, or enter multitenant Entra application client
 
 Event Hub and firewall resources use separate
 [data-source deployments](#event-hub-and-firewall-diagnostics).
+
+For managed sources, copy [the managed parameter example](./infrastructure/application/managed.example.bicepparam)
+beside [the managed entry point](./infrastructure/application/managed.bicep). Replace the sample
+resource IDs, login settings and image digest. Use a build that supports the managed role and health
+endpoints. Give the user-assigned identity permission to read the referenced Key Vault secrets. The
+identity retrieves secrets for the app. The Event Hub listener and Log Analytics service principal
+still need their own data permissions.
+
+Set `sources.kind` to `eventHub`, `logAnalytics` or `both` and include only the matching source
+objects. Managed ingress defaults to internal. Set `ingressExternal` to `true` for access from
+outside the Container Apps environment. Both templates can reuse an existing environment via
+`managedEnvironmentResourceId` when `location` matches its region. Leave the ID empty to create one.
+
+Deploy the completed parameter file with `az deployment group create --resource-group <group> --parameters infrastructure/application/managed.bicepparam`.
+Check `/api/live` for the process and `/api/ready` for configuration. Readiness returns HTTP 503 for
+invalid settings and makes no Azure calls. The running process still serves configuration errors at
+`/api/capabilities` for the recovery page.
+
+Container Apps [routes traffic only after readiness succeeds](https://learn.microsoft.com/en-us/azure/container-apps/health-probes).
+The previous healthy revision keeps serving during an update. On a first deployment, an unready
+revision has no public recovery page. Check the revision's system logs, verify the source and login
+settings and confirm that the identity can read each Key Vault secret. If you have console access to
+the running replica, query `http://127.0.0.1:3000/api/capabilities` there for configuration errors.
+
+For public image overrides, set `targetVersion` to the version of the digest.
+Releases through 0.5.0 use the older capabilities probe. Hosted deployments and recoveries check the
+public mode and delegated access over HTTPS on the configured custom domain.
 
 ### Custom domains
 

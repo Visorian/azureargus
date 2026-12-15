@@ -171,7 +171,40 @@ export function parseDeploymentCapabilities(
     }
   }
 
-  const managedIntent = eventHubIntent || logAnalyticsIntent
+  const requestedMode = readValue(root, 'deploymentMode')
+  const operatorRole = readValue(root, 'requiredOperatorRole')
+  const fixedSource = eventHubIntent || logAnalyticsIntent
+  const loginIntent = hasAny([
+    readValue(entra, 'clientId'),
+    readValue(entra, 'clientSecret'),
+    operatorRole,
+  ])
+  const managedIntent = requestedMode === 'managed' || fixedSource || loginIntent
+  if (
+    (root['deploymentMode'] !== undefined && typeof root['deploymentMode'] !== 'string') ||
+    (requestedMode !== '' && requestedMode !== 'anonymous' && requestedMode !== 'managed') ||
+    (requestedMode === 'anonymous' && managedIntent)
+  ) {
+    addError(
+      errors,
+      'deployment_mode_invalid',
+      'Deployment mode is invalid or conflicts with configured sources or login',
+    )
+  }
+  if (managedIntent && !fixedSource) {
+    addError(
+      errors,
+      'managed_source_required',
+      'Application login requires a configured data source',
+    )
+  }
+  if (
+    (requestedMode === 'managed' ||
+      (root['requiredOperatorRole'] !== undefined && root['requiredOperatorRole'] !== '')) &&
+    !operatorRole
+  ) {
+    addError(errors, 'operator_role_required', 'Configure an application operator role')
+  }
   if (managedIntent) {
     const oidcConfig = {
       clientId: readValue(entra, 'clientId'),
@@ -203,16 +236,15 @@ export function parseDeploymentCapabilities(
   if (errors.length > 0) {
     mode = 'invalid'
   }
-  if (mode === 'invalid') {
-    eventHubAvailable = false
-    temporaryLogAnalyticsAuthAvailable = false
-  }
-
+  const delegatedAccess = mode === 'anonymous' && temporaryLogAnalyticsAuthAvailable
   return {
     mode,
-    eventHubAvailable,
+    applicationLoginRequired: mode === 'managed',
+    temporaryEventHubAvailable: mode === 'anonymous',
+    liveFirewallReadAvailable: delegatedAccess,
+    eventHubAvailable: mode === 'managed' && eventHubAvailable,
     predefinedLogAnalyticsAvailable: mode === 'managed' && predefinedLogAnalyticsAvailable,
-    temporaryLogAnalyticsAuthAvailable: mode === 'anonymous' && temporaryLogAnalyticsAuthAvailable,
+    temporaryLogAnalyticsAuthAvailable: delegatedAccess,
     errors,
   }
 }

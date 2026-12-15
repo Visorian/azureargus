@@ -49,6 +49,7 @@ jobs:
           "$bicep" lint infrastructure/event-hub/main.bicep
           "$bicep" build infrastructure/event-hub/main.bicep --outfile "$generated"
           "$bicep" lint infrastructure/event-hub/event-hub-only.bicep
+          "$bicep" lint infrastructure/event-hub/diagnostic-setting.bicep
           "$bicep" build infrastructure/event-hub/event-hub-only.bicep --outfile "$generated_event_hub_only"
 
           if ! cmp --silent infrastructure/event-hub/azuredeploy.json "$generated"; then
@@ -100,8 +101,11 @@ jobs:
           jq --exit-status '
             (.parameters | keys | sort) == [
               "eventHubName",
-              "eventHubRetentionHours"
+              "eventHubRetentionHours",
+              "location"
             ]
+            and .parameters.location.defaultValue == "[resourceGroup().location]"
+            and .outputs.diagnosticAuthorizationRuleResourceId.type == "string"
             and all(.resources[]; has("condition") | not)
             and ([
               .resources[]
@@ -110,5 +114,5 @@ jobs:
                   .type == "Microsoft.EventHub/namespaces"
                 ))
               | .properties.parameters.location.value
-            ] == ["[resourceGroup().location]"])
+            ] == ["[parameters(\u0027location\u0027)]"])
           ' infrastructure/event-hub/azuredeploy-event-hub-only.json
