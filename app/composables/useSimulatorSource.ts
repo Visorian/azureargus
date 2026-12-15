@@ -16,7 +16,7 @@ interface SimulatorSourceState {
   resourceIds: Ref<string>
   tenantId: Ref<string>
   loading: Ref<boolean>
-  username: Ref<string>
+  username: ComputedRef<string>
   auth: ReturnType<typeof useTemporaryLogAnalyticsAuth>
   liveAvailable: ComputedRef<boolean>
   sourceError: ComputedRef<string | null>
@@ -42,7 +42,6 @@ export function useSimulatorSource(
   const lastError = ref<string | null>(null)
   const errorSource = ref<'paste' | 'upload' | 'azure' | null>(null)
   const loading = ref(false)
-  const username = ref('')
   const auth = useTemporaryLogAnalyticsAuth()
   const runtimeConfig = useRuntimeConfig()
   const liveAvailable = computed(() => Boolean(runtimeConfig.public.logAnalyticsDelegated.clientId))
@@ -67,6 +66,17 @@ export function useSimulatorSource(
     controller = null
     loading.value = false
   }
+  watch(
+    auth.account,
+    (account) => {
+      tenantId.value = account?.tenantId ?? ''
+      if (mode.value === 'azure') {
+        cancelLoad()
+        lastError.value = null
+      }
+    },
+    { immediate: true },
+  )
   watch([mode, resourceIds, tenantId], cancelLoad)
   watch(mode, () => {
     lastError.value = null
@@ -151,11 +161,7 @@ export function useSimulatorSource(
     }
     cancelLoad()
     lastError.value = null
-    const connection = await auth.connect()
-    if (connection) {
-      tenantId.value = connection.tenantId
-      username.value = connection.username
-    }
+    await auth.connect()
   }
 
   async function loadAzure() {
@@ -205,7 +211,7 @@ export function useSimulatorSource(
     resourceIds,
     tenantId,
     loading,
-    username,
+    username: computed(() => auth.account.value?.username ?? ''),
     auth,
     liveAvailable,
     sourceError,

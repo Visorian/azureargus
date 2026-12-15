@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { FIREWALL_SIMULATOR_EXAMPLE } from '../../app/utils/firewallSimulatorExample'
 import { openSettings } from './support/logsWorkspace'
 import {
   mockTemporaryAzure,
@@ -108,4 +109,113 @@ test('temporary Azure flows stay browser-direct', async ({ page }) => {
     ),
   ).toEqual([])
   expect(traffic.sameOriginRequests.every((request) => request.authorization === null)).toBe(true)
+})
+
+test('keeps Azure account, directory and workspace consistent across simulator and Logs', async ({
+  page,
+}) => {
+  const { account, azureRequests } = await mockTemporaryAzure(page)
+  const firstAccount = { ...account }
+  await page.goto('/firewall-simulator')
+  await page.getByRole('radio', { name: 'Live Azure' }).check()
+  await page.getByRole('button', { name: 'Connect to Azure' }).click()
+  await expect(page.getByText(account.username, { exact: true })).toBeVisible()
+
+  const openLogAnalytics = async () => {
+    await page.getByRole('link', { name: 'Logs & DNS' }).click()
+    await page.getByRole('radio', { name: 'Log Analytics' }).click()
+    const drawer = await openSettings(page)
+    await expect(drawer.getByText(account.tenantId, { exact: true })).toBeVisible()
+    await expect(drawer.getByText(account.workspaceId, { exact: true })).toBeVisible()
+    await expect(drawer.getByText(`Connected as ${account.username}.`)).toBeVisible()
+    await expect(drawer.getByText(readinessSummary)).toBeVisible()
+    return drawer
+  }
+
+  let drawer = await openLogAnalytics()
+  await drawer.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('link', { name: 'Rule simulator' }).click()
+  await expect(page.getByText(firstAccount.username, { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Tenant ID', { exact: true })).toHaveValue(firstAccount.tenantId)
+  account.username = 'another@example.com'
+  account.tenantId = '66666666-6666-4666-8666-666666666666'
+  account.workspaceId = '77777777-7777-4777-8777-777777777777'
+  await page.getByRole('button', { name: 'Switch Azure account' }).click()
+  await expect(page.getByText(account.username, { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Tenant ID', { exact: true })).toHaveValue(account.tenantId)
+
+  drawer = await openLogAnalytics()
+  await expect(drawer.getByText(firstAccount.tenantId, { exact: true })).toHaveCount(0)
+  await expect(drawer.getByText(firstAccount.workspaceId, { exact: true })).toHaveCount(0)
+  await drawer.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(drawer.getByText(account.tenantId, { exact: true })).toHaveCount(0)
+  await expect(drawer.getByText(account.workspaceId, { exact: true })).toHaveCount(0)
+  await drawer.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('link', { name: 'Rule simulator' }).click()
+  await expect(page.getByRole('button', { name: 'Connect to Azure' })).toBeVisible()
+  await expect(page.getByLabel('Tenant ID', { exact: true })).toHaveValue('')
+  await expect(page.getByText(account.username, { exact: true })).toHaveCount(0)
+  expect(azureRequests.filter((request) => request.pathname === '/tenants')).toHaveLength(4)
+})
+
+test('retries failed discovery with the account connected in the simulator', async ({ page }) => {
+  const { account } = await mockTemporaryAzure(page)
+  await page.route(
+    'https://management.azure.com/tenants?**',
+    async (route) => {
+      await route.fulfill({
+        status: 503,
+        headers: { 'access-control-allow-origin': '*' },
+        json: {},
+      })
+    },
+    { times: 1 },
+  )
+  await page.goto('/firewall-simulator')
+  await page.getByRole('radio', { name: 'Live Azure' }).check()
+  await page.getByRole('button', { name: 'Connect to Azure' }).click()
+  await expect(page.getByText(account.username, { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Logs & DNS' }).click()
+  await page.getByRole('radio', { name: 'Log Analytics' }).click()
+  const drawer = await openSettings(page)
+  await drawer.getByRole('button', { name: 'Try again' }).click()
+  await expect(drawer.getByText(account.workspaceId, { exact: true })).toBeVisible()
+  await expect(drawer.getByText(`Connected as ${account.username}.`)).toBeVisible()
+  await expect(drawer.getByText(readinessSummary)).toBeVisible()
+})
+
+test('signing in from Logs initializes a fresh simulator session until page exit', async ({
+  page,
+}) => {
+  const { account } = await mockTemporaryAzure(page)
+  await page.goto('/logs')
+  await page.getByRole('radio', { name: 'Log Analytics' }).click()
+  const drawer = await openSettings(page)
+  await drawer.getByRole('button', { name: 'Connect to Azure' }).click()
+  await expect(drawer.getByText(account.workspaceId, { exact: true })).toBeVisible()
+  await drawer.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('link', { name: 'Rule simulator' }).click()
+  await page.getByRole('radio', { name: 'Live Azure' }).check()
+  await expect(page.getByText(account.username, { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Tenant ID', { exact: true })).toHaveValue(account.tenantId)
+  await page.reload()
+  await page.getByRole('radio', { name: 'Live Azure' }).check()
+  await expect(page.getByRole('button', { name: 'Connect to Azure' })).toBeVisible()
+  await expect(page.getByLabel('Tenant ID', { exact: true })).toHaveValue('')
+})
+
+test('offline simulator imports start no Azure discovery', async ({ page }) => {
+  const traffic = await mockTemporaryAzure(page)
+  await page.goto('/firewall-simulator')
+  await page
+    .getByLabel('Configuration text', { exact: true })
+    .fill(JSON.stringify(FIREWALL_SIMULATOR_EXAMPLE))
+  await page.getByRole('button', { name: 'Load configuration', exact: true }).click()
+  await expect(page.getByLabel('Effective processing order')).toBeVisible()
+  expect(traffic.azureRequests).toEqual([])
+  expect(
+    traffic.externalRequests.filter(
+      (request) => request.origin === 'https://login.microsoftonline.com',
+    ),
+  ).toEqual([])
 })

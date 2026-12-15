@@ -165,6 +165,11 @@ describe('LogAnalyticsSettingsPanel', () => {
     const refresh = wrapper.findAll('button').find((button) => button.text() === 'Refresh')!
     await refresh.trigger('click')
     expect(wrapper.emitted('refreshAzureAccess')).toHaveLength(1)
+
+    await wrapper.setProps({ temporaryLogAnalyticsAuthorized: false })
+    await refresh.trigger('click')
+    expect(wrapper.emitted('refreshAzureAccess')).toHaveLength(2)
+    expect(workspace.props('disabled')).toBe(true)
   })
 
   it('renders visible source states and lets a failed readiness check be retried', async () => {

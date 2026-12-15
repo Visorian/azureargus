@@ -15,7 +15,7 @@ export interface UseTemporaryLogAnalyticsWorkspaceReturn {
   temporaryWorkspaceId: Ref<string>
   temporaryTenants: Ref<AzureAccessibleTenant[]>
   temporaryWorkspaces: Ref<AzureAccessibleWorkspace[]>
-  temporaryAzureUsername: Ref<string>
+  temporaryAzureUsername: ComputedRef<string>
   temporaryLogAnalyticsAuthorizing: Ref<boolean>
   temporaryAccessStatus: Ref<TemporaryAccessStatus>
   temporaryAccessError: Ref<string | null>
@@ -38,6 +38,7 @@ function mergeCurrentTenant(tenants: AzureAccessibleTenant[], tenantId: string) 
 }
 
 export function useTemporaryLogAnalyticsWorkspace(options: {
+  active: ComputedRef<boolean>
   onWorkspaceChange: () => void
 }): UseTemporaryLogAnalyticsWorkspaceReturn {
   const runtimeConfig = useRuntimeConfig()
@@ -50,17 +51,23 @@ export function useTemporaryLogAnalyticsWorkspace(options: {
   const temporaryWorkspaceId = ref('')
   const temporaryTenants = ref<AzureAccessibleTenant[]>([])
   const temporaryWorkspaces = ref<AzureAccessibleWorkspace[]>([])
-  const temporaryAzureUsername = ref('')
+  const temporaryAzureUsername = computed(
+    () => temporaryLogAnalyticsAuth.account.value?.username ?? '',
+  )
   const temporaryLogAnalyticsAuthorizing = ref(false)
   const temporaryAccessStatus = ref<TemporaryAccessStatus>('idle')
   const temporaryAccessError = ref<string | null>(null)
   let temporaryAccessGeneration = 0
   let temporaryAuthorizationGeneration = 0
   let temporaryAccessController: AbortController | null = null
-  onScopeDispose(() => {
+  function cancelTemporaryAccess() {
+    temporaryAccessGeneration += 1
+    temporaryAuthorizationGeneration += 1
     temporaryAccessController?.abort()
     temporaryAccessController = null
-  })
+    temporaryLogAnalyticsAuthorizing.value = false
+  }
+  onScopeDispose(cancelTemporaryAccess)
   const temporaryTenantValid = computed(() => isEntraId(temporaryTenantId.value))
   const temporaryWorkspaceValid = computed(() => isEntraId(temporaryWorkspaceId.value))
   const temporaryAdminConsentUrl = computed(() =>
@@ -72,21 +79,15 @@ export function useTemporaryLogAnalyticsWorkspace(options: {
         )
       : null,
   )
-  async function disconnectTemporaryLogAnalytics() {
-    temporaryAccessGeneration += 1
-    temporaryAccessController?.abort()
-    temporaryAccessController = null
-    temporaryAuthorizationGeneration += 1
-    temporaryLogAnalyticsAuthorizing.value = false
+  function clearTemporaryAccess() {
+    cancelTemporaryAccess()
     options.onWorkspaceChange()
     temporaryTenantId.value = ''
     temporaryWorkspaceId.value = ''
     temporaryTenants.value = []
     temporaryWorkspaces.value = []
-    temporaryAzureUsername.value = ''
     temporaryAccessStatus.value = 'idle'
     temporaryAccessError.value = null
-    await temporaryLogAnalyticsAuth.disconnect()
   }
 
   async function authorizeTemporaryLogAnalytics() {
@@ -99,25 +100,23 @@ export function useTemporaryLogAnalyticsWorkspace(options: {
     try {
       await temporaryLogAnalyticsAuth.getAccessToken(tenantId, true)
     } catch {
-      if (
-        generation !== temporaryAuthorizationGeneration ||
-        tenantId !== temporaryTenantId.value.trim()
-      ) {
-        return
-      }
       return
     } finally {
       if (generation === temporaryAuthorizationGeneration) {
         temporaryLogAnalyticsAuthorizing.value = false
       }
     }
-    refreshTemporaryAzureAccess()
+    if (
+      generation === temporaryAuthorizationGeneration &&
+      tenantId === temporaryTenantId.value.trim()
+    ) {
+      refreshTemporaryAzureAccess()
+    }
   }
 
   async function checkTemporaryLogAnalyticsAuthorization() {
     const generation = ++temporaryAuthorizationGeneration
     const tenantId = temporaryTenantId.value.trim()
-    temporaryLogAnalyticsAuth.invalidateAuthorization()
     if (!temporaryLogAnalyticsAuth.connected.value || !isEntraId(tenantId)) {
       temporaryLogAnalyticsAuthorizing.value = false
       return false
@@ -148,9 +147,14 @@ export function useTemporaryLogAnalyticsWorkspace(options: {
     temporaryWorkspaces.value = []
     temporaryAccessStatus.value = 'loading'
     temporaryAccessError.value = null
+    temporaryLogAnalyticsAuth.invalidateAuthorization()
     try {
-      const authorized = await checkTemporaryLogAnalyticsAuthorization()
+      // Acquire the management token for the selected directory before checking its consent.
       const access = await temporaryLogAnalyticsClient.discover(tenantId, controller.signal)
+      if (generation !== temporaryAccessGeneration || temporaryTenantId.value !== tenantId) {
+        return
+      }
+      const authorized = await checkTemporaryLogAnalyticsAuthorization()
       if (generation !== temporaryAccessGeneration || temporaryTenantId.value !== tenantId) {
         return
       }
@@ -179,13 +183,21 @@ export function useTemporaryLogAnalyticsWorkspace(options: {
     }
   }
 
+  watch(
+    [temporaryLogAnalyticsAuth.account, options.active],
+    ([account, active], [previousAccount]) => {
+      if (previousAccount && account !== previousAccount) {
+        clearTemporaryAccess()
+      }
+      if (active && account && temporaryAccessStatus.value === 'idle') {
+        void discoverTemporaryAzureAccess(account.tenantId)
+      }
+    },
+    { immediate: true },
+  )
+
   async function connectTemporaryLogAnalytics() {
-    const connection = await temporaryLogAnalyticsAuth.connect()
-    if (!connection) {
-      return
-    }
-    temporaryAzureUsername.value = connection.username
-    await discoverTemporaryAzureAccess(connection.tenantId)
+    await temporaryLogAnalyticsAuth.connect()
   }
 
   function changeTemporaryTenant(tenantId: string) {
@@ -222,7 +234,7 @@ export function useTemporaryLogAnalyticsWorkspace(options: {
     temporaryTenantValid,
     temporaryWorkspaceValid,
     temporaryAdminConsentUrl,
-    disconnectTemporaryLogAnalytics,
+    disconnectTemporaryLogAnalytics: temporaryLogAnalyticsAuth.disconnect,
     authorizeTemporaryLogAnalytics,
     connectTemporaryLogAnalytics,
     changeTemporaryTenant,
