@@ -140,6 +140,32 @@ function installNuxtMocks(order: string[] = [], stateCache?: Map<string, Ref<unk
   }
 }
 
+async function failPausedStream() {
+  vi.useFakeTimers()
+  installNuxtMocks()
+  let stream!: ReadableStreamDefaultController<Uint8Array>
+  const managedFetch = vi.fn<typeof fetch>(
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            stream = controller
+          },
+        }),
+      ),
+  )
+  const { useEventHubReceiver } = await import('../../app/composables/useEventHubReceiver')
+  const receiver = useEventHubReceiver({ managedFetch })
+  const form = createInitialEventHubConnectionForm()
+  await receiver.connect(form, 'managed')
+  receiver.pause()
+  stream.error(new Error('stream interrupted'))
+  await vi.waitFor(() => {
+    expect(receiver.errors.value).toContain('stream interrupted')
+  })
+  return { managedFetch, receiver, form }
+}
+
 async function expireManagedSession(sessionRecovered: boolean) {
   vi.useFakeTimers()
   installNuxtMocks()
@@ -348,29 +374,36 @@ describe('Event Hub receiver helpers', () => {
     await receiver.disconnect()
   })
 
-  it('discards a failed paused stream when the connection is replaced', async () => {
-    vi.useFakeTimers()
-    installNuxtMocks()
-    let stream!: ReadableStreamDefaultController<Uint8Array>
-    const managedFetch = vi.fn<typeof fetch>(
-      async () =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              stream = controller
-            },
-          }),
-        ),
-    )
-    const { useEventHubReceiver } = await import('../../app/composables/useEventHubReceiver')
-    const receiver = useEventHubReceiver({ managedFetch })
-    const form = createInitialEventHubConnectionForm()
-    await receiver.connect(form, 'managed')
-    receiver.pause()
-    stream.error(new Error('stream interrupted'))
-    await vi.waitFor(() => {
-      expect(receiver.errors.value).toContain('stream interrupted')
-    })
+  it('resumes once after a paused stream fails', async () => {
+    const { managedFetch, receiver } = await failPausedStream()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(managedFetch).toHaveBeenCalledOnce()
+    expect(receiver.status.value).toBe('paused')
+    receiver.resume()
+    expect(receiver.status.value).toBe('reconnecting')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(receiver.status.value).toBe('connected')
+    expect(managedFetch).toHaveBeenCalledTimes(2)
+    await receiver.disconnect()
+  })
+
+  it.each(['disconnect', 'reset'] as const)(
+    'cancels a scheduled recovery on %s',
+    async (action) => {
+      const { managedFetch, receiver } = await failPausedStream()
+      receiver.resume()
+      expect(receiver.status.value).toBe('reconnecting')
+      await receiver[action]()
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(receiver.status.value).toBe('idle')
+      expect(managedFetch).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('discards a pending recovery when the connection is replaced', async () => {
+    const { managedFetch, receiver, form } = await failPausedStream()
+    receiver.resume()
+    expect(receiver.status.value).toBe('reconnecting')
     await receiver.connect(form, 'managed')
     receiver.pause()
     receiver.resume()
