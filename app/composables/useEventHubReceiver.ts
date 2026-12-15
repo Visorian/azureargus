@@ -922,9 +922,18 @@ export function useEventHubReceiver({
   }
 
   function resume() {
-    if (status.value === 'paused') {
-      status.value = 'connected'
+    if (status.value !== 'paused') {
+      return
     }
+    if (
+      activeConnection?.mode === 'managed' &&
+      (!managedStreamController || managedStreamController.signal.aborted)
+    ) {
+      status.value = 'reconnecting'
+      scheduleReconnect(connectionGeneration)
+      return
+    }
+    status.value = 'connected'
   }
 
   function clear() {

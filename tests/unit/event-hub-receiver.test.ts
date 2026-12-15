@@ -181,12 +181,10 @@ describe('Event Hub receiver helpers', () => {
   it('connects managed mode with only receiver settings and reports stream EOF', async () => {
     installNuxtMocks()
     const encoder = new TextEncoder()
-    let closeStream!: () => void
+    let stream!: ReadableStreamDefaultController<Uint8Array>
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        closeStream = () => {
-          controller.close()
-        }
+        stream = controller
         controller.enqueue(encoder.encode('{"type":"heartbeat"}\n'))
       },
     })
@@ -221,7 +219,16 @@ describe('Event Hub receiver helpers', () => {
     receiver.resume()
     expect(receiver.status.value).toBe('connected')
 
-    closeStream()
+    stream.enqueue(
+      encoder.encode(
+        '{"type":"events","events":[{"body":{"msg":"resumed"},"enqueuedTimeUtc":"2026-07-12T12:00:00.000Z","partitionId":"0","sequenceNumber":1}]}\n',
+      ),
+    )
+    await vi.waitFor(() => {
+      expect(receiver.receivedCount.value).toBe(1)
+    })
+    expect(managedFetch).toHaveBeenCalledOnce()
+    stream.close()
     await vi.waitFor(() => {
       expect(receiver.status.value).toBe('reconnecting')
     })
@@ -296,10 +303,17 @@ describe('Event Hub receiver helpers', () => {
       expect(receiver.getResumeFrom()).toStrictEqual({ '0': 42 })
     })
 
+    receiver.pause()
     controllers[0]!.close()
     await vi.waitFor(() => {
-      expect(receiver.status.value).toBe('reconnecting')
+      expect(receiver.errors.value).toContain('Managed Event Hub stream ended')
     })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(managedFetch).toHaveBeenCalledOnce()
+    expect(receiver.status.value).toBe('paused')
+    receiver.resume()
+    receiver.resume()
+    expect(receiver.status.value).toBe('reconnecting')
     await vi.advanceTimersByTimeAsync(1_000)
     await vi.waitFor(() => {
       expect(managedFetch).toHaveBeenCalledTimes(2)
@@ -320,6 +334,7 @@ describe('Event Hub receiver helpers', () => {
     )
     await vi.waitFor(() => {
       expect(receiver.getResumeFrom()).toStrictEqual({ '0': 43 })
+      expect(receiver.receivedCount.value).toBe(2)
     })
     controllers[1]!.close()
     await vi.waitFor(() => {
@@ -330,6 +345,38 @@ describe('Event Hub receiver helpers', () => {
       expect(managedFetch).toHaveBeenCalledTimes(3)
     })
 
+    await receiver.disconnect()
+  })
+
+  it('discards a failed paused stream when the connection is replaced', async () => {
+    vi.useFakeTimers()
+    installNuxtMocks()
+    let stream!: ReadableStreamDefaultController<Uint8Array>
+    const managedFetch = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              stream = controller
+            },
+          }),
+        ),
+    )
+    const { useEventHubReceiver } = await import('../../app/composables/useEventHubReceiver')
+    const receiver = useEventHubReceiver({ managedFetch })
+    const form = createInitialEventHubConnectionForm()
+    await receiver.connect(form, 'managed')
+    receiver.pause()
+    stream.error(new Error('stream interrupted'))
+    await vi.waitFor(() => {
+      expect(receiver.errors.value).toContain('stream interrupted')
+    })
+    await receiver.connect(form, 'managed')
+    receiver.pause()
+    receiver.resume()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(receiver.status.value).toBe('connected')
+    expect(managedFetch).toHaveBeenCalledTimes(2)
     await receiver.disconnect()
   })
 
