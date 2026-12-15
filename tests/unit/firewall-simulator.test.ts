@@ -571,6 +571,8 @@ describe('firewall traffic simulation', () => {
     { translatedAddress: '10.20.30.999' },
     { translatedAddress: "[parameters('host')]" },
     { translatedAddress: undefined },
+    { translatedAddress: ' ', translatedFqdn: '' },
+    { translatedFqdn: false },
     { translatedFqdn: 'backend.example.org' },
     { translatedAddress: undefined, translatedFqdn: 'https://backend.example.org' },
   ])('rejects invalid DNAT translations (%j)', (overrides) => {
@@ -587,19 +589,26 @@ describe('firewall traffic simulation', () => {
     ).toThrow('translated')
   })
 
-  it('accepts a resolved DNAT FQDN and port', () => {
-    const nat = networkRule('publish', {
-      ruleType: 'NatRule',
-      translatedAddress: null,
-      translatedFqdn: 'backend.example.org',
-      translatedPort: '8443',
-    })
-    const result = evaluate(
-      policy(rootId, [group('inbound', 100, [collection('publish', 100, [nat], 'Dnat')])]),
-      { ...traffic, direction: 'inbound' },
-    )
-    expect(result.translation).toBe('backend.example.org:8443')
-  })
+  it.each([
+    [null, 'backend.example.org', 'backend.example.org:8443'],
+    ['  ', 'backend.example.org', 'backend.example.org:8443'],
+    ['10.0.0.4', '', '10.0.0.4:8443'],
+  ] as const)(
+    'accepts exactly one populated DNAT target (%s, %s)',
+    (translatedAddress, translatedFqdn, expected) => {
+      const nat = networkRule('publish', {
+        ruleType: 'NatRule',
+        translatedAddress,
+        translatedFqdn,
+        translatedPort: '8443',
+      })
+      const result = evaluate(
+        policy(rootId, [group('inbound', 100, [collection('publish', 100, [nat], 'Dnat')])]),
+        { ...traffic, direction: 'inbound' },
+      )
+      expect(result.translation).toBe(expected)
+    },
+  )
 
   it('terminates DNAT with a translated endpoint before network filtering', () => {
     const nat = {

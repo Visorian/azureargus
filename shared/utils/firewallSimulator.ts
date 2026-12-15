@@ -267,11 +267,18 @@ function validHostname(hostname: string): boolean {
   return hostname.length <= 253 && hostname.split('.').every((label) => DNS_LABEL.test(label))
 }
 
+function hasTranslationTarget(value: unknown): boolean {
+  // An unused field may be blank. Keep malformed non-string values visible to validation.
+  return typeof value === 'string'
+    ? text(value) !== undefined
+    : value !== undefined && value !== null
+}
+
 function translatedEndpoint(fields: FirewallJsonObject, name: string): string {
   const address = fields['translatedAddress']
   const fqdn = fields['translatedFqdn']
-  const hasAddress = address !== undefined && address !== null
-  const hasFqdn = fqdn !== undefined && fqdn !== null
+  const hasAddress = hasTranslationTarget(address)
+  const hasFqdn = hasTranslationTarget(fqdn)
   if (hasAddress === hasFqdn) {
     throw new Error(`DNAT rule ${name} needs exactly one translatedAddress or translatedFqdn.`)
   }
