@@ -157,7 +157,7 @@ export interface UseLogsWorkspaceReturn {
   temporaryAccessError: Ref<string | null>
   temporaryAccessStatus: Ref<TemporaryAccessStatus>
   temporaryAdminConsentUrl: ComputedRef<string | null>
-  temporaryAzureUsername: Ref<string>
+  temporaryAzureUsername: ComputedRef<string>
   temporaryLogAnalyticsAuth: TemporaryLogAnalyticsAuth
   temporaryLogAnalyticsAuthorizing: Ref<boolean>
   temporaryLogAnalyticsMode: ComputedRef<boolean>
@@ -211,6 +211,8 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
       ? capabilities.value.temporaryLogAnalyticsAuthAvailable
       : capabilities.value?.predefinedLogAnalyticsAvailable === true,
   )
+  const analysisMode = ref<AnalysisMode>('real-time-analysis')
+  const logAnalysisActive = computed(() => analysisMode.value === 'log-analysis')
   const activeLens = ref<LogsLens>('all-logs')
   const isMobile = useMediaQuery('(max-width: 1023px)')
   const isPhone = useMediaQuery('(max-width: 640px)')
@@ -264,6 +266,10 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
     changeTemporaryWorkspace,
     refreshTemporaryAzureAccess,
   } = useTemporaryLogAnalyticsWorkspace({
+    active: computed(
+      () =>
+        logAnalysisActive.value && capabilities.value?.temporaryLogAnalyticsAuthAvailable === true,
+    ),
     onWorkspaceChange: clearLogAnalyticsWorkspace,
   })
   const logHistory = useLogHistoryPersistence()
@@ -278,7 +284,6 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
   const clearingLogHistory = ref(false)
   const logHistoryEnabled = computed(() => logHistory.enabled.value)
   const logHistoryError = computed(() => logHistory.lastError.value)
-  const analysisMode = ref<AnalysisMode>('real-time-analysis')
   watch(
     capabilities,
     (current) => {
@@ -288,7 +293,6 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
     },
     { immediate: true, once: true },
   )
-  const logAnalysisActive = computed(() => analysisMode.value === 'log-analysis')
   const allLogsRealTimeActive = computed(
     () => !logAnalysisActive.value && activeLens.value === 'all-logs',
   )

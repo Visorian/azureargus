@@ -66,7 +66,9 @@ const discoveryBlocked = computed(
   () => !tenantValid.value || props.temporaryAccessStatus === 'loading',
 )
 const workspaceRefreshBlocked = computed(
-  () => discoveryBlocked.value || !props.temporaryLogAnalyticsAuthorized,
+  () =>
+    discoveryBlocked.value ||
+    (!props.temporaryLogAnalyticsAuthorized && props.temporaryAccessStatus !== 'error'),
 )
 
 function changeTenant(value: unknown) {

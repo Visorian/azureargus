@@ -61,7 +61,6 @@ const account = {
   username: 'user@example.com',
 }
 let state: Map<string, Ref<unknown>>
-let dispose: (() => void | Promise<void>) | undefined
 
 async function createAuth() {
   vi.resetModules()
@@ -76,7 +75,6 @@ function createDeferred<T>() {
 
 beforeEach(() => {
   state = new Map()
-  dispose = undefined
   msal.addEventCallback.mockClear()
   msal.acquireTokenSilent.mockReset()
   msal.acquireTokenPopup.mockReset()
@@ -104,9 +102,6 @@ beforeEach(() => {
       state.set(key, ref(initialize()))
     }
     return state.get(key)
-  })
-  vi.stubGlobal('onScopeDispose', (callback: () => void | Promise<void>) => {
-    dispose = callback
   })
 })
 
@@ -245,7 +240,10 @@ describe('temporary Log Analytics authentication', () => {
     await expect(auth.getAccessToken(tenantId)).resolves.toBe(token)
     expect(msal.acquireTokenSilent).toHaveBeenCalledTimes(2)
     expect([...state.entries()]).toStrictEqual([
-      ['temporary-log-analytics-connected', expect.objectContaining({ value: true })],
+      [
+        'temporary-azure-account',
+        expect.objectContaining({ value: { tenantId, username: account.username } }),
+      ],
       ['temporary-log-analytics-status', expect.objectContaining({ value: 'connected' })],
       ['temporary-log-analytics-authorized', expect.objectContaining({ value: true })],
       ['temporary-log-analytics-error', expect.objectContaining({ value: null })],
@@ -452,13 +450,19 @@ describe('temporary Log Analytics authentication', () => {
     expect(auth.lastError.value).toBeNull()
   })
 
-  it('clears temporary authentication when its owning scope is disposed', async () => {
+  it('shares only account metadata between callers and clears it on disconnect', async () => {
     const auth = await createAuth()
     await auth.connect()
 
-    await dispose?.()
+    const { useTemporaryLogAnalyticsAuth } =
+      await import('../../app/composables/useTemporaryLogAnalyticsAuth')
+    const second = useTemporaryLogAnalyticsAuth({ createClient: msal.createClient })
+    expect(second.account.value).toStrictEqual({ tenantId, username: account.username })
+    expect(second.connected.value).toBe(true)
 
+    await second.disconnect()
     expect(msal.clearCache).toHaveBeenCalledWith({ account })
+    expect(auth.account.value).toBeNull()
     expect(auth.connected.value).toBe(false)
   })
 

@@ -132,6 +132,11 @@ function record(request: Request): TemporaryAzureRequest {
 }
 
 export async function mockTemporaryAzure(page: Page) {
+  const account = {
+    username: 'temporary@example.com',
+    tenantId: temporaryAzureTenantId,
+    workspaceId: temporaryAzureWorkspaceId,
+  }
   const azureRequests: TemporaryAzureRequest[] = []
   const externalRequests: TemporaryAzureRequest[] = []
   const sameOriginRequests: TemporaryAzureRequest[] = []
@@ -180,7 +185,7 @@ export async function mockTemporaryAzure(page: Page) {
       redirect.searchParams.set('code', code)
       redirect.searchParams.set(
         'client_info',
-        encode({ uid: 'temporary-user', utid: temporaryAzureTenantId }),
+        encode({ uid: account.username, utid: account.tenantId }),
       )
       redirect.searchParams.set('session_state', 'temporary-session')
       redirect.searchParams.set('state', state)
@@ -198,7 +203,7 @@ export async function mockTemporaryAzure(page: Page) {
         access_token: scopes.has('https://api.loganalytics.io/Data.Read')
           ? logAnalyticsToken
           : managementToken,
-        client_info: encode({ uid: 'temporary-user', utid: temporaryAzureTenantId }),
+        client_info: encode({ uid: account.username, utid: account.tenantId }),
         expires_in: 3_600,
         ext_expires_in: 3_600,
         refresh_token: 'temporary-refresh-token',
@@ -210,14 +215,14 @@ export async function mockTemporaryAzure(page: Page) {
           aud: temporaryAzureClientId,
           exp: now + 3_600,
           iat: now,
-          iss: `https://login.microsoftonline.com/${temporaryAzureTenantId}/v2.0`,
+          iss: `https://login.microsoftonline.com/${account.tenantId}/v2.0`,
           name: 'Temporary User',
           nbf: now,
           nonce: code === null ? undefined : nonces.get(code),
           oid: '55555555-5555-4555-8555-555555555555',
-          preferred_username: 'temporary@example.com',
-          sub: 'temporary-user',
-          tid: temporaryAzureTenantId,
+          preferred_username: account.username,
+          sub: account.username,
+          tid: account.tenantId,
           ver: '2.0',
         })
       }
@@ -226,14 +231,14 @@ export async function mockTemporaryAzure(page: Page) {
     }
 
     if (url.pathname.endsWith('/.well-known/openid-configuration')) {
-      const authority = `https://login.microsoftonline.com/${temporaryAzureTenantId}/oauth2/v2.0`
+      const authority = `https://login.microsoftonline.com/${account.tenantId}/oauth2/v2.0`
       await route.fulfill({
         headers: corsHeaders,
         json: {
           authorization_endpoint: `${authority}/authorize`,
-          end_session_endpoint: `https://login.microsoftonline.com/${temporaryAzureTenantId}/oauth2/v2.0/logout`,
-          issuer: `https://login.microsoftonline.com/${temporaryAzureTenantId}/v2.0`,
-          jwks_uri: `https://login.microsoftonline.com/${temporaryAzureTenantId}/discovery/v2.0/keys`,
+          end_session_endpoint: `https://login.microsoftonline.com/${account.tenantId}/oauth2/v2.0/logout`,
+          issuer: `https://login.microsoftonline.com/${account.tenantId}/v2.0`,
+          jwks_uri: `https://login.microsoftonline.com/${account.tenantId}/discovery/v2.0/keys`,
           token_endpoint: `${authority}/token`,
         },
       })
@@ -251,7 +256,7 @@ export async function mockTemporaryAzure(page: Page) {
               preferred_network: 'login.microsoftonline.com',
             },
           ],
-          tenant_discovery_endpoint: `https://login.microsoftonline.com/${temporaryAzureTenantId}/v2.0/.well-known/openid-configuration`,
+          tenant_discovery_endpoint: `https://login.microsoftonline.com/${account.tenantId}/v2.0/.well-known/openid-configuration`,
         },
       })
       return
@@ -285,7 +290,7 @@ export async function mockTemporaryAzure(page: Page) {
                 {
                   defaultDomain: 'temporary.example',
                   displayName: 'Temporary tenant',
-                  tenantId: temporaryAzureTenantId,
+                  tenantId: account.tenantId,
                 },
               ],
             }
@@ -322,7 +327,7 @@ export async function mockTemporaryAzure(page: Page) {
                     name: 'temporary-workspace',
                     resourceGroup: 'network',
                     subscriptionId: temporaryAzureSubscriptionId,
-                    workspaceId: temporaryAzureWorkspaceId,
+                    workspaceId: account.workspaceId,
                   },
                 ],
               },
@@ -355,7 +360,7 @@ export async function mockTemporaryAzure(page: Page) {
     await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: response })
   })
 
-  return { azureRequests, externalRequests, sameOriginRequests }
+  return { account, azureRequests, externalRequests, sameOriginRequests }
 }
 
 export const temporaryAzureTokens = {
