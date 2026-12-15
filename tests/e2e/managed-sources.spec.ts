@@ -65,7 +65,10 @@ test('managed Event Hub uses configured server stream without exposing credentia
   await settingsDrawer.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByText('2 visible / 2 received')).toBeVisible()
   await expect(page.getByText('Catching up', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await closeManagedEventHubStream(page)
+  await expect(page.getByText('Paused', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Resume', exact: true }).click()
   await expect(
     page
       .getByRole('group', { name: 'All logs status and actions' })
