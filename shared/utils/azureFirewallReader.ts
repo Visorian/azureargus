@@ -68,6 +68,30 @@ function referenceId(value: unknown, description: string): string {
   return value['id']
 }
 
+function collectionGroupKey(group: ExportResource, policyId: string): string {
+  const id = referenceId(group, 'rule collection group').toLowerCase()
+  const owner = policyId.toLowerCase()
+  const prefix = `${owner}/rulecollectiongroups/`
+  const name = id.slice(prefix.length)
+  const declaredName = group['name']
+  const declaredOwner = group['policyId']
+  if (
+    !id.startsWith(prefix) ||
+    name.trim() === '' ||
+    name.includes('/') ||
+    (declaredName !== undefined &&
+      (typeof declaredName !== 'string' || declaredName.toLowerCase() !== name)) ||
+    (declaredOwner !== undefined &&
+      (typeof declaredOwner !== 'string' || declaredOwner.toLowerCase() !== owner))
+  ) {
+    throw new AzureFirewallReadError(
+      `Azure returned an invalid rule collection group for ${policyId}.`,
+      502,
+    )
+  }
+  return id
+}
+
 export async function readAzureFirewallExport(
   resourceIds: string[],
   accessToken: string,
@@ -152,10 +176,9 @@ export async function readAzureFirewallExport(
     }
   }
 
-  async function readGroups(policyId: string): Promise<ExportResource[]> {
+  async function readGroups(policyId: string): Promise<Map<string, ExportResource>> {
     const groupValues = new Map<string, ExportResource>()
     const seenUrls = new Set<string>()
-    const prefix = `${policyId}/ruleCollectionGroups/`.toLowerCase()
     let nextUrl: string | undefined = resourceUrl(`${policyId}/ruleCollectionGroups`)
     while (nextUrl !== undefined) {
       const url = managementUrl(nextUrl)
@@ -174,18 +197,13 @@ export async function readAzureFirewallExport(
       }
       for (const item of page['value']) {
         const group = requireRecord(item, policyId)
-        const id = group['id']
-        if (
-          typeof id !== 'string' ||
-          !id.toLowerCase().startsWith(prefix) ||
-          id.slice(prefix.length).includes('/')
-        ) {
+        const key = collectionGroupKey(group, policyId)
+        if (groupValues.has(key)) {
           throw new AzureFirewallReadError(
-            `Azure returned a rule collection group outside ${policyId}.`,
+            `Azure returned a duplicate rule collection group for ${policyId}.`,
             502,
           )
         }
-        const key = id.toLowerCase()
         groupValues.set(key, group)
         resources.set(key, group)
         collectIpGroups(group)
@@ -196,7 +214,7 @@ export async function readAzureFirewallExport(
       }
       nextUrl = typeof nextLink === 'string' && nextLink !== '' ? nextLink : undefined
     }
-    return [...groupValues.values()]
+    return groupValues
   }
 
   async function readPolicy(id: string, ancestors: Set<string>): Promise<void> {
@@ -220,9 +238,6 @@ export async function readAzureFirewallExport(
       await readPolicy(parentId, chain)
     }
     const groups = await readGroups(id)
-    const groupIds = new Set(
-      groups.map((group) => referenceId(group, 'rule collection group').toLowerCase()),
-    )
     const declaredGroups = settings['ruleCollectionGroups']
     if (declaredGroups !== undefined) {
       if (!Array.isArray(declaredGroups)) {
@@ -231,26 +246,35 @@ export async function readAzureFirewallExport(
           502,
         )
       }
+      const groupIds = new Set(groups.keys())
       for (const reference of declaredGroups) {
-        if (!groupIds.has(referenceId(reference, 'rule collection group').toLowerCase())) {
+        if (!groupIds.delete(collectionGroupKey(requireRecord(reference, id), id))) {
           throw new AzureFirewallReadError(
             `A rule collection group referenced by ${id} is missing from its group list. Reload the policy.`,
             502,
           )
         }
       }
+      if (groupIds.size > 0) {
+        throw new AzureFirewallReadError(
+          `The group list contains a rule collection group not referenced by ${id}. Reload the policy.`,
+          502,
+        )
+      }
     }
     resources.set(key, {
       ...policy,
       properties: {
         ...settings,
-        ruleCollectionGroups: groups.map((group) => ({ id: group['id'] })),
+        ruleCollectionGroups: Array.from(groups.values(), (group) => ({ id: group['id'] })),
       },
     })
     loadedPolicies.add(key)
   }
 
+  const targetPolicies = new Set<string>()
   for (const id of selectedIds) {
+    let policyId = id
     if (resourceKind(id) === 'azurefirewalls') {
       // Keep selected resources sequential so sibling policies share the read cache.
       // oxlint-disable-next-line eslint/no-await-in-loop
@@ -262,13 +286,15 @@ export async function readAzureFirewallExport(
           400,
         )
       }
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Complete this ancestry before reading a sibling that may share it.
-      await readPolicy(referenceId(policyReference, 'firewall policy'), new Set())
-    } else {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Complete this ancestry before reading a sibling that may share it.
-      await readPolicy(id, new Set())
+      policyId = referenceId(policyReference, 'firewall policy')
     }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Complete this ancestry before reading a sibling that may share it.
+    await readPolicy(policyId, new Set())
+    targetPolicies.add(referenceId(resources.get(policyId.toLowerCase()), 'firewall policy'))
   }
   await Promise.all(Array.from(referencedIpGroups, async (id) => await readResource(id)))
-  return { resources: [...resources.values()] }
+  return {
+    resources: [...resources.values()],
+    selectedPolicyId: targetPolicies.size === 1 ? [...targetPolicies][0] : undefined,
+  }
 }
