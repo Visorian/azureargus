@@ -155,7 +155,7 @@ async function hideImportOptions() {
         </div>
       </section>
 
-      <template v-if="snapshot && plan">
+      <template v-if="snapshot">
         <section
           v-if="configurationIssues.length"
           aria-labelledby="incomplete-heading"
@@ -186,9 +186,12 @@ async function hideImportOptions() {
               >
                 Test a new connection
               </h2>
-              <p class="mt-1 text-sm text-muted">
+              <p v-if="plan" class="mt-1 text-sm text-muted">
                 One IPv4 source and destination per test. CIDRs and ranges are resolved in the
                 policy rules.
+              </p>
+              <p v-else class="mt-1 text-sm text-muted">
+                Choose a policy to view its rules and test a connection.
               </p>
             </div>
             <UFormField label="Evaluate policy" name="simulator-policy" class="w-full sm:max-w-88">
@@ -197,11 +200,13 @@ async function hideImportOptions() {
                 v-model:open="policyMenuOpen"
                 v-model="policyId"
                 :items="policyOptions"
+                placeholder="Select a policy"
                 class="w-full"
               />
             </UFormField>
           </div>
           <div
+            v-if="plan"
             class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-default pb-3 text-sm"
           >
             <p class="min-w-0 break-words">
@@ -212,7 +217,13 @@ async function hideImportOptions() {
               {{ plan.collections.length }} collections · {{ snapshot.ipGroups.length }} IP groups
             </p>
           </div>
-          <form ref="connectionForm" novalidate class="space-y-4" @submit.prevent="simulate">
+          <form
+            v-if="plan"
+            ref="connectionForm"
+            novalidate
+            class="space-y-4"
+            @submit.prevent="simulate"
+          >
             <div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
               <UFormField
                 label="Source IPv4 address"
@@ -449,6 +460,7 @@ async function hideImportOptions() {
         </section>
 
         <section
+          v-if="plan"
           aria-label="Effective processing order"
           class="space-y-4 border-t border-default pt-5"
         >

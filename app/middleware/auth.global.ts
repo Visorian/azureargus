@@ -14,7 +14,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (capabilities.mode === 'invalid') {
     return await navigateTo('/configuration-error')
   }
-  if (capabilities.mode === 'anonymous') {
+  if (capabilities.mode === 'anonymous' && !capabilities.applicationLoginRequired) {
     return to.path === '/login' ? await navigateTo('/logs') : undefined
   }
 

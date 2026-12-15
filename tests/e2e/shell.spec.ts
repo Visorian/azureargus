@@ -93,6 +93,9 @@ test('configuration checking, failed retry and recovery retain usable feedback',
       json: valid
         ? {
             mode: 'anonymous',
+            applicationLoginRequired: false,
+            temporaryEventHubAvailable: true,
+            liveFirewallReadAvailable: false,
             eventHubAvailable: false,
             predefinedLogAnalyticsAvailable: false,
             temporaryLogAnalyticsAuthAvailable: false,
@@ -100,6 +103,9 @@ test('configuration checking, failed retry and recovery retain usable feedback',
           }
         : {
             mode: 'invalid',
+            applicationLoginRequired: false,
+            temporaryEventHubAvailable: false,
+            liveFirewallReadAvailable: false,
             eventHubAvailable: false,
             predefinedLogAnalyticsAvailable: false,
             temporaryLogAnalyticsAuthAvailable: false,

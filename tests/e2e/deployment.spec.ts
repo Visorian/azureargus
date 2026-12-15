@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { mockManagedDeployment } from './support/deployment'
 import { enterAnonymousMode, openSettings } from './support/logsWorkspace'
 
 const eventHubOnlyDeploymentUrl =
@@ -71,6 +72,9 @@ test('managed deployment requires application login', async ({ page }) => {
       contentType: 'application/json',
       json: {
         mode: 'managed',
+        applicationLoginRequired: true,
+        temporaryEventHubAvailable: false,
+        liveFirewallReadAvailable: false,
         eventHubAvailable: true,
         predefinedLogAnalyticsAvailable: false,
         temporaryLogAnalyticsAuthAvailable: false,
@@ -93,6 +97,9 @@ test('anonymous delegated Log Analytics exposes temporary authentication control
       contentType: 'application/json',
       json: {
         mode: 'anonymous',
+        applicationLoginRequired: false,
+        temporaryEventHubAvailable: true,
+        liveFirewallReadAvailable: true,
         eventHubAvailable: false,
         predefinedLogAnalyticsAvailable: false,
         temporaryLogAnalyticsAuthAvailable: true,
@@ -133,7 +140,10 @@ test('anonymous mode can reach logs page', async ({ page }) => {
       contentType: 'application/json',
       json: {
         mode: 'anonymous',
-        eventHubAvailable: true,
+        applicationLoginRequired: false,
+        temporaryEventHubAvailable: true,
+        liveFirewallReadAvailable: false,
+        eventHubAvailable: false,
         predefinedLogAnalyticsAvailable: false,
         temporaryLogAnalyticsAuthAvailable: false,
         errors: [],
@@ -222,4 +232,19 @@ test('anonymous request cannot query Log Analytics', async ({ request }) => {
   })
 
   expect(response.status()).toBe(401)
+})
+
+test('managed sources keep Azure browser sign-in disabled even with a public client ID', async ({
+  page,
+}) => {
+  await mockManagedDeployment(page, { eventHub: true, logAnalytics: false })
+  await page.goto('/firewall-simulator')
+  await page.getByRole('radio', { name: 'Live Azure', exact: true }).check()
+  await expect(
+    page.getByText('Azure browser sign-in is not configured for this deployment.'),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Connect to Azure' })).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Import configuration', exact: true }),
+  ).toBeVisible()
 })

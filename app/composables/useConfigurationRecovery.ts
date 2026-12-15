@@ -40,7 +40,7 @@ export function useConfigurationRecovery(): {
         }
       } else {
         phase.value = 'ready'
-        await navigateTo(capabilities.mode === 'anonymous' ? '/logs' : '/login')
+        await navigateTo(capabilities.applicationLoginRequired ? '/login' : '/logs')
       }
     } catch {
       phase.value = 'error'

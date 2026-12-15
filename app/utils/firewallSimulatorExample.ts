@@ -19,6 +19,7 @@ const clients = `${scope}/ipGroups/workload-clients`
 const servers = `${scope}/ipGroups/private-services`
 
 export const FIREWALL_SIMULATOR_EXAMPLE: FirewallExport = {
+  selectedPolicyId: child,
   resources: [
     {
       id: clients,

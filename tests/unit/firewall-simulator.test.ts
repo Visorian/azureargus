@@ -127,6 +127,109 @@ describe('firewall policy imports and processing order', () => {
     ).toBe('Allow')
   })
 
+  it('preserves the selected child ID across adjacent documents and a snapshot roundtrip', () => {
+    const child = {
+      selectedPolicyId: childId.toUpperCase(),
+      resources: [policy(childId, [], rootId)],
+    }
+    const snapshot = parseFirewallSnapshot(
+      `${JSON.stringify(policy(rootId, []))}\n${JSON.stringify(child)}`,
+    )
+    expect(snapshot.selectedPolicyId).toBe(childId)
+    const reimported = parseFirewallSnapshot(JSON.stringify(exportFirewallSnapshot(snapshot)))
+    expect(reimported.selectedPolicyId).toBe(childId)
+  })
+
+  it.each([null, '', 1, childId, 'base'])(
+    'rejects invalid or absent selected policies (%s)',
+    (selectedPolicyId) => {
+      expect(() =>
+        normalizeFirewallSnapshot({ selectedPolicyId, resources: [policy(rootId, [])] }),
+      ).toThrow('selectedPolicyId')
+    },
+  )
+
+  it('rejects conflicting selections in pasted bundles', () => {
+    expect(() =>
+      normalizeFirewallSnapshot([
+        { selectedPolicyId: rootId, resources: [policy(rootId, [])] },
+        { selectedPolicyId: childId, resources: [policy(childId, [])] },
+      ]),
+    ).toThrow('selectedPolicyId')
+  })
+
+  it.each([
+    {},
+    { id: '' },
+    { id: ipGroupId },
+    { id: 'invalid' },
+    { id: "[parameters('base')]" },
+    42,
+  ])('rejects malformed base policy references (%j)', (basePolicy) => {
+    expect(() => normalizeFirewallSnapshot({ ...policy(childId, []), basePolicy })).toThrow(
+      'basePolicy',
+    )
+  })
+
+  it('rejects conflicting parent IDs', () => {
+    expect(() =>
+      normalizeFirewallSnapshot({
+        ...policy(childId, [], rootId),
+        basePolicyId: siblingId,
+      }),
+    ).toThrow('basePolicy')
+  })
+
+  it('rejects a policy name that conflicts with its full ID', () => {
+    expect(() => normalizeFirewallSnapshot({ ...policy(rootId, []), name: 'child' })).toThrow(
+      'Policy name',
+    )
+  })
+
+  it('does not resolve a full base policy ID by the name of an unscoped ARM resource', () => {
+    const snapshot = normalizeFirewallSnapshot([
+      { type: 'Microsoft.Network/firewallPolicies', name: 'base', ruleCollectionGroups: [] },
+      policy(childId, [], rootId),
+    ])
+    expect(buildFirewallProcessingPlan(snapshot, childId).complete).toBe(false)
+  })
+
+  it.each([
+    { id: `${childId}/ruleCollectionGroups/egress` },
+    { name: 'child/egress' },
+    { id: `${rootId}/ruleCollectionGroups/other` },
+    { policyId: childId },
+  ])('rejects conflicting ownership or identity on nested groups (%j)', (conflict) => {
+    expect(() =>
+      normalizeFirewallSnapshot(policy(rootId, [{ ...group('egress', 100, []), ...conflict }])),
+    ).toThrow('collection group')
+  })
+
+  it.each([{ id: `${childId}/ruleCollectionGroups/egress` }, { name: 'egress' }])(
+    'rejects foreign or incomplete references even when a local group has the same name (%j)',
+    (reference) => {
+      expect(() =>
+        normalizeFirewallSnapshot([
+          policy(rootId, [reference]),
+          { id: `${rootId}/ruleCollectionGroups/egress`, ...group('egress', 100, []) },
+        ]),
+      ).toThrow('collection group')
+    },
+  )
+
+  it('distinguishes typed references from nested ARM definitions and matches IDs case-insensitively', () => {
+    const id = `${rootId}/ruleCollectionGroups/egress`
+    const snapshot = normalizeFirewallSnapshot({
+      ...policy(rootId, [
+        { id: id.toUpperCase(), type: 'Microsoft.Network/firewallPolicies/ruleCollectionGroups' },
+      ]),
+      resources: [
+        { type: 'ruleCollectionGroups', name: 'egress', properties: group('egress', 100, []) },
+      ],
+    })
+    expect(buildFirewallProcessingPlan(snapshot, rootId).complete).toBe(true)
+  })
+
   it('associates nested and fully qualified ARM template group names', () => {
     const snapshot = normalizeFirewallSnapshot({
       resources: [
@@ -229,7 +332,7 @@ describe('firewall policy imports and processing order', () => {
 
   it('preserves missing collection group references through export without a missing ancestor', () => {
     const snapshot = normalizeFirewallSnapshot(
-      policy(rootId, [{ id: `${rootId}/ruleCollectionGroups/missing` }]),
+      policy(rootId, [group('present', 100, []), { id: `${rootId}/ruleCollectionGroups/missing` }]),
     )
     const reimported = parseFirewallSnapshot(JSON.stringify(exportFirewallSnapshot(snapshot)))
     for (const current of [snapshot, reimported]) {
@@ -250,34 +353,37 @@ describe('firewall policy imports and processing order', () => {
     }
   })
 
-  it('keeps standalone groups indeterminate without a complete policy group list, including after export', () => {
-    const snapshot = normalizeFirewallSnapshot([
-      {
-        id: rootId,
-        name: 'base',
-        type: 'Microsoft.Network/firewallPolicies',
-        properties: { threatIntelMode: 'Off' },
-      },
-      {
-        id: `${rootId}/ruleCollectionGroups/allow-only`,
-        ...group('allow-only', 200, [collection('allow', 100, [networkRule()])]),
-      },
-    ])
-    const reimported = parseFirewallSnapshot(JSON.stringify(exportFirewallSnapshot(snapshot)))
-    for (const current of [snapshot, reimported]) {
-      const plan = buildFirewallProcessingPlan(current, rootId)
-      const result = simulateFirewallTraffic(current, plan, {
-        ...traffic,
-        applicationProtocol: 'None',
-      })
-      expect(result).toMatchObject({
-        cause: 'incomplete-policy',
-        verdict: 'Indeterminate',
-      })
-      expect(result.summary).toContain('Collection groups for base are incomplete.')
-      expect(plan.complete).toBe(false)
-    }
-  })
+  it.each([undefined, []])(
+    'keeps undeclared standalone groups indeterminate across export with references %j',
+    (ruleCollectionGroups) => {
+      const snapshot = normalizeFirewallSnapshot([
+        {
+          id: rootId,
+          name: 'base',
+          type: 'Microsoft.Network/firewallPolicies',
+          properties: { threatIntelMode: 'Off', ruleCollectionGroups },
+        },
+        {
+          id: `${rootId}/ruleCollectionGroups/allow-only`,
+          ...group('allow-only', 200, [collection('allow', 100, [networkRule()])]),
+        },
+      ])
+      const reimported = parseFirewallSnapshot(JSON.stringify(exportFirewallSnapshot(snapshot)))
+      for (const current of [snapshot, reimported]) {
+        const plan = buildFirewallProcessingPlan(current, rootId)
+        const result = simulateFirewallTraffic(current, plan, {
+          ...traffic,
+          applicationProtocol: 'None',
+        })
+        expect(result).toMatchObject({
+          cause: 'incomplete-policy',
+          verdict: 'Indeterminate',
+        })
+        expect(result.summary).toContain('Collection groups for base are incomplete.')
+        expect(plan.complete).toBe(false)
+      }
+    },
+  )
 
   it('marks nested base policies indeterminate, matching the Azure hierarchy constraint', () => {
     const grandchildId = `${childId}-nested`
@@ -427,6 +533,82 @@ describe('firewall traffic simulation', () => {
     expect(earlierMatch.verdict).toBe('Allow')
     expect(earlierMatch.trace.map((entry) => entry.ruleName)).toStrictEqual(['network'])
   })
+
+  it('rejects unresolved ARM targets before an application deny can be skipped', () => {
+    const deny = applicationRule('block', { targetFqdns: ["[parameters('host')]"] })
+    expect(() =>
+      evaluate(
+        policy(rootId, [
+          group('web', 100, [
+            collection('deny', 100, [deny], 'Deny'),
+            collection('allow', 200, [applicationRule()]),
+          ]),
+        ]),
+      ),
+    ).toThrow('unresolved ARM expression')
+  })
+
+  it('keeps an unsupported host pattern unresolved before a later allow', () => {
+    const deny = applicationRule('block', { targetFqdns: ['https://api.example.com'] })
+    const result = evaluate(
+      policy(rootId, [
+        group('web', 100, [
+          collection('deny', 100, [deny], 'Deny'),
+          collection('allow', 200, [applicationRule()]),
+        ]),
+      ]),
+    )
+    expect(result).toMatchObject({ verdict: 'Indeterminate', cause: 'unresolved-rule' })
+    expect(result.trace[0]?.status).toBe('unknown')
+  })
+
+  it.each([
+    { translatedPort: undefined },
+    { translatedPort: '0' },
+    { translatedPort: '65536' },
+    { translatedPort: '80-81' },
+    { translatedPort: "[parameters('port')]" },
+    { translatedAddress: '10.20.30.999' },
+    { translatedAddress: "[parameters('host')]" },
+    { translatedAddress: undefined },
+    { translatedAddress: ' ', translatedFqdn: '' },
+    { translatedFqdn: false },
+    { translatedFqdn: 'backend.example.org' },
+    { translatedAddress: undefined, translatedFqdn: 'https://backend.example.org' },
+  ])('rejects invalid DNAT translations (%j)', (overrides) => {
+    const nat = networkRule('publish', {
+      ruleType: 'NatRule',
+      translatedAddress: '10.1.0.5',
+      translatedPort: '8443',
+      ...overrides,
+    })
+    expect(() =>
+      normalizeFirewallSnapshot(
+        policy(rootId, [group('inbound', 100, [collection('publish', 100, [nat], 'Dnat')])]),
+      ),
+    ).toThrow('translated')
+  })
+
+  it.each([
+    [null, 'backend.example.org', 'backend.example.org:8443'],
+    ['  ', 'backend.example.org', 'backend.example.org:8443'],
+    ['10.0.0.4', '', '10.0.0.4:8443'],
+  ] as const)(
+    'accepts exactly one populated DNAT target (%s, %s)',
+    (translatedAddress, translatedFqdn, expected) => {
+      const nat = networkRule('publish', {
+        ruleType: 'NatRule',
+        translatedAddress,
+        translatedFqdn,
+        translatedPort: '8443',
+      })
+      const result = evaluate(
+        policy(rootId, [group('inbound', 100, [collection('publish', 100, [nat], 'Dnat')])]),
+        { ...traffic, direction: 'inbound' },
+      )
+      expect(result.translation).toBe(expected)
+    },
+  )
 
   it('terminates DNAT with a translated endpoint before network filtering', () => {
     const nat = {

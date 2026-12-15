@@ -43,8 +43,10 @@ export function useSimulatorSource(
   const errorSource = ref<'paste' | 'upload' | 'azure' | null>(null)
   const loading = ref(false)
   const auth = useTemporaryLogAnalyticsAuth()
-  const runtimeConfig = useRuntimeConfig()
-  const liveAvailable = computed(() => Boolean(runtimeConfig.public.logAnalyticsDelegated.clientId))
+  const deployment = useDeploymentCapabilities()
+  const liveAvailable = computed(
+    () => deployment.capabilities.value?.liveFirewallReadAvailable === true,
+  )
   const sourceError = computed(
     () => lastError.value ?? (mode.value === 'azure' ? auth.lastError.value : null),
   )
@@ -52,6 +54,7 @@ export function useSimulatorSource(
   const uploadError = computed(() => (errorSource.value === 'upload' ? lastError.value : null))
   const canRead = computed(
     () =>
+      liveAvailable.value &&
       auth.connected.value &&
       auth.status.value !== 'connecting' &&
       tenantId.value.trim().length > 0 &&
@@ -156,7 +159,7 @@ export function useSimulatorSource(
   }
 
   async function connectAzure() {
-    if (auth.status.value === 'connecting') {
+    if (!liveAvailable.value || auth.status.value === 'connecting') {
       return
     }
     cancelLoad()

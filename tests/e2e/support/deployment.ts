@@ -9,6 +9,9 @@ export async function mockManagedDeployment(
       contentType: 'application/json',
       json: {
         mode: 'managed',
+        applicationLoginRequired: true,
+        temporaryEventHubAvailable: false,
+        liveFirewallReadAvailable: false,
         eventHubAvailable: availability.eventHub,
         predefinedLogAnalyticsAvailable: availability.logAnalytics,
         temporaryLogAnalyticsAuthAvailable: false,

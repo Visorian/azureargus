@@ -73,13 +73,23 @@ describe('app login mode server guard', () => {
     '/auth/entra/callback',
     '/auth/entra/callback/',
     '/auth/entra/login?returnTo=%2Flogs',
+    '/auth/entra/logout',
+    '/api/_auth/refresh',
   ])('rejects exact app-login route %s in anonymous mode', (path) => {
     expect(() => handler(createTestEvent(path))).toThrow(
       expect.objectContaining({ statusCode: 403, message: 'Application login is unavailable' }),
     )
   })
 
-  it.each(['/auth/entra/logout', '/auth/entra/login/extra', '/other/auth/entra/login'])(
+  it('returns an empty session without OIDC secrets outside managed mode', () => {
+    expect(handler(createTestEvent('/api/_auth/session'))).toStrictEqual({})
+    runtimeConfig = { deploymentMode: 'managed' }
+    expect(handler(createTestEvent('/api/_auth/session'))).toStrictEqual({})
+    runtimeConfig = managedRuntimeConfig
+    expect(handler(createTestEvent('/api/_auth/session'))).toBeUndefined()
+  })
+
+  it.each(['/auth/entra/login/extra', '/other/auth/entra/login'])(
     'ignores non-login route %s',
     (path) => {
       expect(handler(createTestEvent(path))).toBeUndefined()

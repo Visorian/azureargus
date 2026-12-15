@@ -204,12 +204,13 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
   const managedMode = computed(() => capabilities.value?.mode === 'managed')
   const eventHubSourceAvailable = computed(
     () =>
-      capabilities.value?.mode === 'anonymous' || capabilities.value?.eventHubAvailable === true,
+      capabilities.value?.temporaryEventHubAvailable === true ||
+      capabilities.value?.eventHubAvailable === true,
   )
-  const logAnalyticsSourceAvailable = computed(() =>
-    capabilities.value?.mode === 'anonymous'
-      ? capabilities.value.temporaryLogAnalyticsAuthAvailable
-      : capabilities.value?.predefinedLogAnalyticsAvailable === true,
+  const logAnalyticsSourceAvailable = computed(
+    () =>
+      capabilities.value?.temporaryLogAnalyticsAuthAvailable === true ||
+      capabilities.value?.predefinedLogAnalyticsAvailable === true,
   )
   const analysisMode = ref<AnalysisMode>('real-time-analysis')
   const logAnalysisActive = computed(() => analysisMode.value === 'log-analysis')
@@ -227,7 +228,7 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
   )
   const { enabled: rememberConnectionString, lastError: connectionStringPersistenceError } =
     useEventHubConnectionPersistence(toRef(connectionForm, 'connectionString'), {
-      active: computed(() => capabilities.value?.mode === 'anonymous'),
+      active: computed(() => capabilities.value?.temporaryEventHubAvailable === true),
     })
   const connecting = ref(false)
   const eventHubConnectionActive = computed(
@@ -309,7 +310,9 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
       ? 'Log Analytics is not configured.'
       : 'Temporary Log Analytics app registration is not configured.'
   })
-  const temporaryLogAnalyticsMode = computed(() => capabilities.value?.mode === 'anonymous')
+  const temporaryLogAnalyticsMode = computed(
+    () => capabilities.value?.temporaryLogAnalyticsAuthAvailable === true,
+  )
   const canRunLogAnalytics = computed(
     () =>
       managedMode.value ||

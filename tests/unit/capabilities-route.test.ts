@@ -60,6 +60,9 @@ describe('deployment capabilities route', () => {
       errors: [],
       eventHubAvailable: true,
       mode: 'managed',
+      applicationLoginRequired: true,
+      temporaryEventHubAvailable: false,
+      liveFirewallReadAvailable: false,
       predefinedLogAnalyticsAvailable: false,
       temporaryLogAnalyticsAuthAvailable: false,
     })
@@ -67,5 +70,29 @@ describe('deployment capabilities route', () => {
     expect(serialized).not.toContain('private-event-hub-secret')
     expect(serialized).not.toContain('private-login-secret')
     expect(serialized).not.toContain('firewall-logs')
+  })
+})
+
+describe('health probes', () => {
+  it.each([true, false])('keeps the process live when readiness is %s', async (ready) => {
+    const request = new IncomingMessage(new Socket())
+    const response = new ServerResponse(request)
+    const event = createEvent(request, response)
+    const { default: live } = await import('../../server/api/live.get')
+    const { default: readiness } = await import('../../server/api/ready.get')
+    vi.stubGlobal('useRuntimeConfig', () => (ready ? runtimeConfig : { deploymentMode: 'managed' }))
+    try {
+      expect(live(event)).toStrictEqual({ live: true })
+      expect(response.statusCode).toBe(200)
+      expect(response.getHeader('cache-control')).toBe('no-store')
+      expect(handler(event)).toMatchObject({ mode: ready ? 'managed' : 'invalid' })
+      expect(response.statusCode).toBe(200)
+      response.removeHeader('cache-control')
+      expect(readiness(event)).toStrictEqual({ ready })
+      expect(response.statusCode).toBe(ready ? 200 : 503)
+      expect(response.getHeader('cache-control')).toBe('no-store')
+    } finally {
+      vi.stubGlobal('useRuntimeConfig', () => runtimeConfig)
+    }
   })
 })

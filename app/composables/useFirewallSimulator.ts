@@ -132,8 +132,8 @@ export function useFirewallSimulator(): FirewallSimulatorState {
   function loadSnapshot(value: FirewallSnapshot, label: string, preset?: SimulatorTraffic) {
     snapshot.value = value
     sourceLabel.value = label
-    const child = value.policies.find((policy) => (policy.basePolicyId?.length ?? 0) > 0)
-    policyId.value = child?.id ?? value.policies[0]?.id ?? ''
+    const onlyPolicy = value.policies.length === 1 ? value.policies[0] : undefined
+    policyId.value = value.selectedPolicyId ?? onlyPolicy?.id ?? ''
     result.value = null
     lastError.value = null
     validationAttempted.value = false
@@ -180,10 +180,12 @@ export function useFirewallSimulator(): FirewallSimulatorState {
     if (!snapshot.value) {
       return
     }
+    const data = exportFirewallSnapshot({
+      ...snapshot.value,
+      selectedPolicyId: policyId.value || undefined,
+    })
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(exportFirewallSnapshot(snapshot.value), null, 2)], {
-        type: 'application/json',
-      }),
+      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
     )
     const link = document.createElement('a')
     link.href = url
