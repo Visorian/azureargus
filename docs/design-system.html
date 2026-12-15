@@ -416,7 +416,7 @@
       }
       .segments label {
         position: relative;
-        height: 28px;
+        height: 26px;
         display: flex;
         align-items: center;
         gap: 6px;
@@ -467,17 +467,16 @@
       }
       .data-table {
         min-width: 600px;
-        font-size: 12px;
+        font-size: 13px;
       }
       .data-table td {
-        height: 64px;
+        height: 40px;
       }
       .dns-logs td {
         height: 44px;
       }
       .date {
-        display: block;
-        margin-top: 4px;
+        margin-left: 6px;
       }
       .data-table tbody tr:hover {
         background: var(--surface);
@@ -753,7 +752,10 @@
             <dt>Typeface</dt>
             <dd>System sans; system mono for IPs, ports, timestamps, and rules.</dd>
             <dt>Sizes</dt>
-            <dd>24px page title, 18px section, 14px body, 12px dense data.</dd>
+            <dd>
+              24px page title, 18px section, 14px body and controls, 13px table data, 12px headers
+              and meta.
+            </dd>
             <dt>Weights</dt>
             <dd>400 body, 500 switch labels, 600 headings and actions. Sentence case.</dd>
           </dl>
@@ -764,7 +766,10 @@
               section gaps.
             </dd>
             <dt>Shape</dt>
-            <dd>6px controls, 8px panels, 1px borders. No pills or decorative shadows.</dd>
+            <dd>
+              6px controls, 8px panels, 1px borders. Badges only for live status and trace results.
+              No decorative shadows.
+            </dd>
             <dt>Icons</dt>
             <dd>
               Lucide, 16px in controls, 20px for section actions. Compact switches use 14px icons
@@ -846,16 +851,30 @@
       <section aria-labelledby="layout">
         <h2 id="layout">Application layout</h2>
         <p>
-          Keep the 56px app header, brand, route tabs, and account controls consistent. Put source
-          selection and view switches below it; filters and actions follow. Use 16px page insets.
-          The simulator follows configuration, connection, result, then processing order.
+          Keep the 56px app header, brand, route tabs, and account controls consistent. Below it, a
+          control band on the chrome surface starts with source selection and ends with the view
+          switch and a compact Settings button. The status row follows: a tinted receiver state
+          badge, an outlined latest-event badge and the counts on the left, Pause and Clear on the
+          right. With a mouse on wide screens the logs workspace uses 32px fields and actions and
+          28px switches; touch keeps 44px targets. Use 16px page insets. The simulator follows
+          configuration, connection, result, then processing order as open sections with the same
+          heading and divider. Its trace leads each collection with the evaluation result badge,
+          keeps the configured action in the muted details, and outlines the deciding collection in
+          the result tone. Disclosures use a rotating chevron, and primary actions share the
+          selected-switch blue in both themes.
         </p>
         <p>
-          Pair each log address with its port, then Action and Protocol. Put Search, Categories,
-          time range, Reset and Run query on the next row; keep Reset and Run together. Log
+          Filters form one row of compact controls whose placeholders name them; field labels stay
+          accessible but hidden. Pair each log address with its port, then Action and Protocol,
+          followed by Search, Categories, time range and Reset, wrapping only on narrow screens. Log
           Analytics edits stay pending until Run query. Keep the applied summary and results
           unchanged during edits and loading. Live Event Hub filters update immediately, without a
-          time range or Run query.
+          time range or Run query, and their counts live in the status bar.
+        </p>
+        <p>
+          Table rows are single 40px lines. Ports get their own columns, column widths follow how
+          long their values usually are, and quick filters appear when a value is hovered or
+          focused. Never stack secondary values under a cell to save width.
         </p>
         <div class="specimen application">
           <header class="app-header">
