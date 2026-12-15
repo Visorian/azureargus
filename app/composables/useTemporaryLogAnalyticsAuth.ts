@@ -7,7 +7,8 @@ import type {
   PopupRequest,
   SilentRequest,
 } from '@azure/msal-browser'
-import type { Ref } from 'vue'
+import { computed } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 
 import { isEntraId } from '~/utils/logAnalyticsOnboarding'
 import {
@@ -51,13 +52,16 @@ export interface TemporaryAuthConnection {
   username: string
 }
 
+type TemporaryAzureAccount = Pick<TemporaryAuthConnection, 'tenantId' | 'username'>
+
 export type TemporaryAuthStatus = 'idle' | 'connecting' | 'connected' | 'error'
 
 export interface TemporaryLogAnalyticsAuth {
+  account: Readonly<Ref<TemporaryAzureAccount | null>>
   authorized: Ref<boolean>
   checkAuthorization: (tenantId: string) => Promise<boolean>
   connect: () => Promise<TemporaryAuthConnection | null>
-  connected: Ref<boolean>
+  connected: ComputedRef<boolean>
   disconnect: () => Promise<void>
   getAccessToken: (tenantId: string, allowInteractive?: boolean) => Promise<string>
   getManagementAccessToken: (tenantId: string, allowInteractive?: boolean) => Promise<string>
@@ -100,7 +104,8 @@ export function useTemporaryLogAnalyticsAuth({
   createClient = createMsalClient,
 }: TemporaryLogAnalyticsAuthOptions = {}): TemporaryLogAnalyticsAuth {
   const runtimeConfig = useRuntimeConfig()
-  const connected = useState('temporary-log-analytics-connected', () => false)
+  const account = useState<TemporaryAzureAccount | null>('temporary-azure-account', () => null)
+  const connected = computed(() => account.value !== null)
   const status = useState<TemporaryAuthStatus>('temporary-log-analytics-status', () => 'idle')
   const authorized = useState('temporary-log-analytics-authorized', () => false)
   const lastError = useState<string | null>('temporary-log-analytics-error', () => null)
@@ -175,7 +180,7 @@ export function useTemporaryLogAnalyticsAuth({
             if (generation === operationGeneration) {
               activeAccount = null
               activeTenantId = null
-              connected.value = false
+              account.value = null
               authorized.value = false
               status.value = 'idle'
             }
@@ -213,7 +218,7 @@ export function useTemporaryLogAnalyticsAuth({
       }
       activeAccount = result.account
       activeTenantId = tenantId
-      connected.value = true
+      account.value = { tenantId, username: result.account.username }
       status.value = 'connected'
       return {
         accessToken: result.accessToken,
@@ -227,7 +232,7 @@ export function useTemporaryLogAnalyticsAuth({
       if (popupState.closed) {
         activeAccount = null
         activeTenantId = null
-        connected.value = false
+        account.value = null
         authorized.value = false
         status.value = 'idle'
         lastError.value = null
@@ -235,7 +240,7 @@ export function useTemporaryLogAnalyticsAuth({
       }
       activeAccount = null
       activeTenantId = null
-      connected.value = false
+      account.value = null
       authorized.value = false
       status.value = 'error'
       lastError.value = 'Azure authentication failed.'
@@ -381,7 +386,7 @@ export function useTemporaryLogAnalyticsAuth({
 
       activeAccount = null
       activeTenantId = null
-      connected.value = false
+      account.value = null
       authorized.value = false
       status.value = 'error'
       lastError.value =
@@ -415,26 +420,23 @@ export function useTemporaryLogAnalyticsAuth({
   }
 
   async function disconnect() {
-    const account = activeAccount
+    const previousAccount = activeAccount
     operationGeneration += 1
     activeAccount = null
     activeTenantId = null
-    connected.value = false
+    account.value = null
     invalidateAuthorization()
     status.value = 'idle'
 
     if (clientPromise !== null) {
       const client = await clientPromise
-      await client.clearCache(account ? { account } : undefined)
+      await client.clearCache(previousAccount ? { account: previousAccount } : undefined)
     }
     clientPromise = null
   }
 
-  onScopeDispose(() => {
-    void disconnect()
-  })
-
   return {
+    account,
     authorized,
     checkAuthorization,
     connect,
