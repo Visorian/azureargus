@@ -187,13 +187,15 @@ defineExpose({ openFilters, openRange, focusRun, runStarted })
       <p
         :role="queryState?.rangeError || queryState?.error ? 'alert' : 'status'"
         aria-live="polite"
-        :class="
+        :class="[
           queryState?.rangeError || queryState?.error
             ? 'text-error'
             : queryState?.dirty
               ? 'text-warning'
-              : 'text-muted'
-        "
+              : 'text-muted',
+          // Live counts already sit in the status bar; keep the announcement for assistive tech.
+          !queryState && !phone && 'sr-only',
+        ]"
       >
         {{ feedback }}
       </p>

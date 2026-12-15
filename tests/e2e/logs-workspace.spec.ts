@@ -130,6 +130,7 @@ test('receiver status indicators follow the active pane actions', async ({ page 
 })
 
 test('workspace controls keep sources and views separate from result actions', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await enterAnonymousMode(page)
   const workspace = page.getByRole('region', { name: 'Workspace', exact: true })
   const sources = workspace.getByRole('group', { name: 'Data source', exact: true })
@@ -143,7 +144,10 @@ test('workspace controls keep sources and views separate from result actions', a
   await expect(page.getByRole('button', { name: 'Clear', exact: true })).toBeDisabled()
   await views.getByRole('radio', { name: 'DNS troubleshooting', exact: true }).check()
   await expect(page.getByRole('button', { name: 'Clear DNS results' })).toBeDisabled()
-  await expect(page.getByRole('textbox', { name: 'Domain or DNS search' })).toBeVisible()
+  await expectLeftInSameRow(
+    page.getByRole('textbox', { name: 'DNS client' }),
+    page.getByRole('textbox', { name: 'Domain or DNS search' }),
+  )
 })
 
 test('settings remain modal and restore the selected view and search', async ({ page }) => {

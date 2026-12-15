@@ -29,7 +29,7 @@ const emit = defineEmits<{
 const scroller = useTemplateRef<RecycleScrollerExposed<FirewallLogRecord>>('scroller')
 const viewport = useTemplateRef('viewport')
 const coarsePointer = useMediaQuery('(pointer: coarse)')
-const rowHeight = computed(() => (coarsePointer.value ? 96 : 64))
+const rowHeight = computed(() => (coarsePointer.value ? 56 : 40))
 const navigation = useVirtualResultsNavigation(
   computed(() => props.logs),
   viewport,
@@ -41,27 +41,19 @@ function filter(key: LogQuickFilterKey, value: string | undefined, id: string) {
   navigation.focus(id)
   emit('filter', key, value)
 }
-const columns: {
-  key: FirewallLogSortKey
-  label: string
-  portKey?: FirewallLogSortKey
-  portLabel?: string
-}[] = [
+const columns: { key: FirewallLogSortKey; label: string; accessibleLabel?: string }[] = [
   { key: 'timestamp', label: 'Date' },
   { key: 'category', label: 'Category' },
   { key: 'action', label: 'Action' },
   { key: 'protocol', label: 'Protocol' },
-  { key: 'sourceIp', label: 'Source', portKey: 'sourcePort', portLabel: 'Source port' },
-  {
-    key: 'destinationIp',
-    label: 'Destination',
-    portKey: 'destinationPort',
-    portLabel: 'Destination port',
-  },
+  { key: 'sourceIp', label: 'Source' },
+  { key: 'sourcePort', label: 'Port', accessibleLabel: 'Source port' },
+  { key: 'destinationIp', label: 'Destination' },
+  { key: 'destinationPort', label: 'Port', accessibleLabel: 'Destination port' },
   { key: 'rule', label: 'Rule' },
 ]
-function ariaSort(key: FirewallLogSortKey, portKey?: FirewallLogSortKey) {
-  if (props.sort.key !== key && props.sort.key !== portKey) {
+function ariaSort(key: FirewallLogSortKey) {
+  if (props.sort.key !== key) {
     return 'none'
   }
   return props.sort.direction === 'asc' ? 'ascending' : 'descending'
@@ -74,7 +66,7 @@ function ariaSort(key: FirewallLogSortKey, portKey?: FirewallLogSortKey) {
     class="log-table virtual-results"
     role="grid"
     :aria-rowcount="logs.length + 1"
-    :aria-colcount="7"
+    :aria-colcount="columns.length"
     :aria-activedescendant="navigation.activeDescendant.value"
     aria-label="Firewall logs"
     tabindex="0"
@@ -88,20 +80,13 @@ function ariaSort(key: FirewallLogSortKey, portKey?: FirewallLogSortKey) {
           v-for="column in columns"
           :key="column.key"
           role="columnheader"
-          :aria-sort="ariaSort(column.key, column.portKey)"
-          class="log-header-group"
+          :aria-sort="ariaSort(column.key)"
+          class="log-header-cell"
         >
           <LogsLogSortButton
             :label="column.key === 'timestamp' ? `Date (${timeZone})` : column.label"
+            :accessible-label="column.accessibleLabel"
             :sort-key="column.key"
-            :sort="sort"
-            @sort="emit('sort', $event)"
-          />
-          <LogsLogSortButton
-            v-if="column.portKey"
-            label="Port"
-            :accessible-label="column.portLabel"
-            :sort-key="column.portKey"
             :sort="sort"
             @sort="emit('sort', $event)"
           />
@@ -128,11 +113,13 @@ function ariaSort(key: FirewallLogSortKey, portKey?: FirewallLogSortKey) {
           :data-log-id="item.id"
           :aria-rowindex="index + 2"
           class="log-grid log-row"
+          :style="{ height: `${rowHeight}px` }"
           @focus.self="navigation.focus(item.id)"
           @click="navigation.select(item)"
         >
-          <span role="gridcell" class="log-cell font-mono"
+          <span role="gridcell" class="log-cell log-date"
             ><NuxtTime
+              class="text-muted"
               :datetime="item.timestamp"
               month="short"
               day="2-digit"
@@ -179,8 +166,10 @@ function ariaSort(key: FirewallLogSortKey, portKey?: FirewallLogSortKey) {
               label="source"
               mono
               :active="active('source', item.sourceIp)"
-              @filter="filter('source', item.sourceIp, item.id)" /><LogsLogQuickFilterCell
-              v-if="item.sourcePort"
+              @filter="filter('source', item.sourceIp, item.id)"
+          /></span>
+          <span role="gridcell" class="log-cell"
+            ><LogsLogQuickFilterCell
               :tabbable="item.id === navigation.activeId.value"
               :value="item.sourcePort"
               label="source port"
@@ -188,20 +177,19 @@ function ariaSort(key: FirewallLogSortKey, portKey?: FirewallLogSortKey) {
               :active="active('sourcePort', item.sourcePort)"
               @filter="filter('sourcePort', item.sourcePort, item.id)"
           /></span>
+          <span role="gridcell" class="log-cell log-destination"
+            ><DestinationCountryFlag
+              :destination="item.destinationIp"
+              :lookup="lookup" /><LogsLogQuickFilterCell
+              :tabbable="item.id === navigation.activeId.value"
+              :value="item.destinationIp"
+              label="destination"
+              mono
+              :active="active('destination', item.destinationIp)"
+              @filter="filter('destination', item.destinationIp, item.id)"
+          /></span>
           <span role="gridcell" class="log-cell"
-            ><span class="flex min-w-0 items-center gap-1"
-              ><DestinationCountryFlag
-                v-if="item.destinationIp"
-                :destination="item.destinationIp"
-                :lookup="lookup" /><LogsLogQuickFilterCell
-                :tabbable="item.id === navigation.activeId.value"
-                :value="item.destinationIp"
-                label="destination"
-                mono
-                :active="active('destination', item.destinationIp)"
-                @filter="filter('destination', item.destinationIp, item.id)" /></span
             ><LogsLogQuickFilterCell
-              v-if="item.destinationPort"
               :tabbable="item.id === navigation.activeId.value"
               :value="item.destinationPort"
               label="destination port"
@@ -209,12 +197,14 @@ function ariaSort(key: FirewallLogSortKey, portKey?: FirewallLogSortKey) {
               :active="active('destinationPort', item.destinationPort)"
               @filter="filter('destinationPort', item.destinationPort, item.id)"
           /></span>
-          <span role="gridcell" class="log-cell font-mono"
-            ><span class="truncate" :title="item.rule">{{ item.rule || '—' }}</span
+          <span
+            role="gridcell"
+            class="log-cell log-rule"
+            :title="[item.rule, item.ruleCollection].filter(Boolean).join(' · ') || undefined"
+            ><span class="truncate">{{ item.rule || '—' }}</span
             ><span
-              v-if="item.ruleCollection"
+              v-if="item.ruleCollection && item.ruleCollection !== item.rule"
               class="truncate text-muted"
-              :title="item.ruleCollection"
               >{{ item.ruleCollection }}</span
             ></span
           >

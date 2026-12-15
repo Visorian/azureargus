@@ -262,57 +262,50 @@ defineExpose({ restoreFocus })
       @interaction="emit('interaction', $event)"
     >
       <template #search>
-        <UFormField label="Search" class="min-w-0 flex-1">
-          <UInput
-            v-model="filters.search"
-            icon="i-lucide-search"
-            aria-label="Domain or DNS search"
-            placeholder="Domain or text"
-            class="w-full"
-          />
-        </UFormField>
+        <UInput
+          v-model="filters.search"
+          icon="i-lucide-search"
+          aria-label="Domain or DNS search"
+          placeholder="Search domain or text"
+          class="min-w-0 flex-1"
+        />
       </template>
       <template #filters>
         <div class="dns-filter-fields" data-testid="dns-filter-grid">
-          <UFormField label="Query type"
-            ><USelect
-              v-model="queryTypeFilter"
-              :items="queryTypeItems"
-              value-key="value"
-              aria-label="Query type"
-              class="w-full"
-          /></UFormField>
-          <UFormField label="Client"
-            ><UInput
-              v-model="filters.client"
-              aria-label="DNS client"
-              placeholder="Any client"
-              class="w-full font-mono"
-          /></UFormField>
-          <UFormField label="Protocol"
-            ><USelect
-              v-model="protocolFilter"
-              :items="protocolItems"
-              value-key="value"
-              aria-label="DNS protocol"
-              class="w-full"
-          /></UFormField>
-          <UFormField label="Result"
-            ><USelect
-              v-model="outcomeFilter"
-              :items="outcomeItems"
-              value-key="value"
-              aria-label="DNS result"
-              class="w-full"
-          /></UFormField>
-          <UFormField label="Source" class="col-span-2 min-[641px]:col-span-1"
-            ><USelect
-              v-model="sourceFilter"
-              :items="sourceItems"
-              value-key="value"
-              aria-label="DNS source"
-              class="w-full"
-          /></UFormField>
+          <USelect
+            v-model="queryTypeFilter"
+            :items="queryTypeItems"
+            value-key="value"
+            aria-label="Query type"
+            class="w-full"
+          />
+          <UInput
+            v-model="filters.client"
+            aria-label="DNS client"
+            placeholder="Any client"
+            class="w-full"
+          />
+          <USelect
+            v-model="protocolFilter"
+            :items="protocolItems"
+            value-key="value"
+            aria-label="DNS protocol"
+            class="w-full"
+          />
+          <USelect
+            v-model="outcomeFilter"
+            :items="outcomeItems"
+            value-key="value"
+            aria-label="DNS result"
+            class="w-full"
+          />
+          <USelect
+            v-model="sourceFilter"
+            :items="sourceItems"
+            value-key="value"
+            aria-label="DNS source"
+            class="col-span-2 w-full min-[641px]:col-span-1"
+          />
           <div class="dns-transport-toggle">
             <UCheckbox
               v-model="showUnidentifiedTransports"
@@ -361,13 +354,12 @@ defineExpose({ restoreFocus })
             DNS activity
             <span class="text-xs font-normal text-muted">· Times in {{ timeZone }}</span>
           </h2>
-          <UFormField label="Sort order" class="min-w-0"
-            ><USelect
-              v-model="sortSelection"
-              :items="[...DNS_SORT_ITEMS]"
-              aria-label="DNS sort order"
-              class="w-full"
-          /></UFormField>
+          <USelect
+            v-model="sortSelection"
+            :items="[...DNS_SORT_ITEMS]"
+            aria-label="DNS sort order"
+            class="min-w-0"
+          />
         </div>
         <p id="dns-row-help" class="sr-only">
           Use Up and Down to move between entries. Press Enter to open details.
