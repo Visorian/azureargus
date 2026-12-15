@@ -164,6 +164,8 @@ export default defineNuxtConfig({
     sourceRevision: sourceRevision(),
   },
   runtimeConfig: {
+    deploymentMode: '',
+    requiredOperatorRole: '',
     ipCountry: {
       databasePath: '.data/dbip-country-lite.mmdb',
     },
@@ -238,6 +240,8 @@ export default defineNuxtConfig({
     },
   },
   oidc: {
+    // Missing managed secrets must stay visible to the readiness check.
+    provideDefaultSecrets: false,
     defaultProvider: 'entra',
     providers: {
       entra: {
@@ -252,7 +256,8 @@ export default defineNuxtConfig({
         state: true,
         scope: ['openid', 'profile', 'email', 'offline_access'],
         responseType: 'code id_token',
-        optionalClaims: ['preferred_username', 'family_name', 'given_name'],
+        tokenValidationMode: 'strict',
+        optionalClaims: ['preferred_username', 'family_name', 'given_name', 'roles'],
       },
     },
     session: {
