@@ -14,9 +14,7 @@ function onToggle(event: Event) {
   <details class="app-disclosure" :open="open" @toggle="onToggle">
     <summary>
       <UIcon name="i-lucide-chevron-right" class="app-disclosure-chevron" aria-hidden="true" />
-      <span class="app-disclosure-title"
-        ><slot name="summary">{{ title }}</slot></span
-      >
+      <span class="app-disclosure-title"><slot name="summary">{{ title }}</slot></span>
     </summary>
     <div class="disclosure-body"><slot /></div>
   </details>

@@ -1798,8 +1798,11 @@ button.app-identity {
   }
 }
 @media (width > 900px) {
-  .connection-fields:has(.dns-filter-fields) {
-    flex-basis: 100%;
+  .dns-view .connection-fields {
+    flex-basis: 65rem;
+  }
+  .dns-view .connection-toolbar-row {
+    flex-basis: 20rem;
   }
   .dns-filter-fields {
     display: flex;
@@ -1808,7 +1811,7 @@ button.app-identity {
     gap: 8px 12px;
   }
   .dns-filter-fields > :not(.dns-transport-toggle) {
-    flex: 0 1 10rem;
+    flex: 0 1 9rem;
     min-width: 0;
   }
   .dns-transport-toggle {
