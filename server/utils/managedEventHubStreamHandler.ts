@@ -2,7 +2,8 @@ import { EventHubConsumerClient } from '@azure/event-hubs'
 import type { ReceivedEventData } from '@azure/event-hubs'
 import { createError, getHeader, getRequestURL, readValidatedBody, setResponseHeaders } from 'h3'
 import type { H3Event } from 'h3'
-import type { UserSession } from 'nuxt-oidc-auth/runtime/types.js'
+
+import type { UserSession } from '#oidc-auth'
 
 import type { ManagedEventHubStreamRequest } from '../../shared/types/managedEventHub'
 import { parseDeploymentCapabilities } from './deploymentCapabilities'

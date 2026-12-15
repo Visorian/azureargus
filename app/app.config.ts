@@ -93,7 +93,7 @@ export default defineAppConfig({
         close: 'app-overlay-close',
       },
       variants: {
-        overlay: { true: { overlay: 'bg-brand-gray-950/85' } },
+        overlay: { true: { overlay: 'bg-app-overlay/85' } },
         fullscreen: {
           false: {
             content: 'w-[calc(100vw-2rem)] max-w-3xl rounded-lg shadow-none ring ring-default',
@@ -103,7 +103,7 @@ export default defineAppConfig({
     },
     slideover: {
       slots: {
-        overlay: 'z-50 bg-brand-gray-950/85',
+        overlay: 'z-50 bg-app-overlay/85',
         content: 'z-50 bg-default divide-default ring-default shadow-none sm:shadow-none',
         header: 'shrink-0 p-4 sm:px-4 pe-16 sm:pe-16 min-h-14 gap-2',
         wrapper: 'min-w-0 flex-1',
