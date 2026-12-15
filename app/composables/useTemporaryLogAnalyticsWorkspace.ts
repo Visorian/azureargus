@@ -15,7 +15,7 @@ export interface UseTemporaryLogAnalyticsWorkspaceReturn {
   temporaryWorkspaceId: Ref<string>
   temporaryTenants: Ref<AzureAccessibleTenant[]>
   temporaryWorkspaces: Ref<AzureAccessibleWorkspace[]>
-  temporaryAzureUsername: Ref<string>
+  temporaryAzureUsername: ComputedRef<string>
   temporaryLogAnalyticsAuthorizing: Ref<boolean>
   temporaryAccessStatus: Ref<TemporaryAccessStatus>
   temporaryAccessError: Ref<string | null>

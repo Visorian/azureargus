@@ -157,7 +157,7 @@ export interface UseLogsWorkspaceReturn {
   temporaryAccessError: Ref<string | null>
   temporaryAccessStatus: Ref<TemporaryAccessStatus>
   temporaryAdminConsentUrl: ComputedRef<string | null>
-  temporaryAzureUsername: Ref<string>
+  temporaryAzureUsername: ComputedRef<string>
   temporaryLogAnalyticsAuth: TemporaryLogAnalyticsAuth
   temporaryLogAnalyticsAuthorizing: Ref<boolean>
   temporaryLogAnalyticsMode: ComputedRef<boolean>
