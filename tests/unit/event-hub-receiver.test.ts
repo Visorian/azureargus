@@ -166,7 +166,7 @@ async function failPausedStream() {
   return { managedFetch, receiver, form }
 }
 
-async function expireManagedSession(sessionRecovered: boolean) {
+async function connectExpiringSession(sessionRecovered: boolean) {
   vi.useFakeTimers()
   installNuxtMocks()
   const encoder = new TextEncoder()
@@ -184,8 +184,10 @@ async function expireManagedSession(sessionRecovered: boolean) {
   const receiver = useEventHubReceiver({ managedFetch, revalidateManagedSession })
   await receiver.connect(createInitialEventHubConnectionForm(), 'managed')
 
-  streamController.enqueue(encoder.encode('{"type":"error","message":"Session expired"}\n'))
-  return { managedFetch, receiver, revalidateManagedSession }
+  function expire() {
+    streamController.enqueue(encoder.encode('{"type":"error","message":"Session expired"}\n'))
+  }
+  return { expire, managedFetch, receiver, revalidateManagedSession }
 }
 
 function requireHandlers(handlers: ReceiverHandlers | undefined) {
@@ -423,7 +425,9 @@ describe('Event Hub receiver helpers', () => {
   })
 
   it('reconnects after revalidating an expired managed session once', async () => {
-    const { managedFetch, receiver, revalidateManagedSession } = await expireManagedSession(true)
+    const { expire, managedFetch, receiver, revalidateManagedSession } =
+      await connectExpiringSession(true)
+    expire()
     await vi.waitFor(() => {
       expect(receiver.status.value).toBe('reconnecting')
     })
@@ -438,12 +442,32 @@ describe('Event Hub receiver helpers', () => {
   })
 
   it('stops after an expired managed session cannot be revalidated', async () => {
-    const { managedFetch, receiver, revalidateManagedSession } = await expireManagedSession(false)
+    const { expire, managedFetch, receiver, revalidateManagedSession } =
+      await connectExpiringSession(false)
+    expire()
     await vi.waitFor(() => {
       expect(receiver.status.value).toBe('error')
     })
     expect(revalidateManagedSession).toHaveBeenCalledOnce()
 
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(managedFetch).toHaveBeenCalledOnce()
+    expect(receiver.errors.value[0]).toContain('Sign in again')
+
+    await receiver.disconnect()
+  })
+
+  it('keeps the sign-in error on Resume after a session expires while paused', async () => {
+    const { expire, managedFetch, receiver } = await connectExpiringSession(false)
+    receiver.pause()
+    expect(receiver.status.value).toBe('paused')
+    expire()
+    await vi.waitFor(() => {
+      expect(receiver.status.value).toBe('error')
+    })
+
+    receiver.resume()
+    expect(receiver.status.value).toBe('error')
     await vi.advanceTimersByTimeAsync(30_000)
     expect(managedFetch).toHaveBeenCalledOnce()
     expect(receiver.errors.value[0]).toContain('Sign in again')
