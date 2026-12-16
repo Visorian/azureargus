@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { FIREWALL_SIMULATOR_EXAMPLE } from '../../app/utils/firewallSimulatorExample'
 import type { FirewallJsonObject } from '../../shared/types/firewallSimulator'
@@ -18,6 +18,34 @@ function resourceId(resource: FirewallJsonObject): string {
 
 function fitsWithoutClipping(element: Element) {
   return element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight
+}
+
+async function expectVisiblePolicy(control: Locator, label: string) {
+  const text = control.getByText(label, { exact: true })
+  await control.scrollIntoViewIfNeeded()
+  await expect(text).toBeInViewport({ ratio: 0.99 })
+  expect(await text.evaluate(fitsWithoutClipping)).toBe(true)
+  expect(await control.evaluate(fitsWithoutClipping)).toBe(true)
+}
+
+async function downloadSnapshot(page: Page) {
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download snapshot', exact: true }).click()
+  const download = await downloadPromise
+  const stream = await download.createReadStream()
+  const buffers: Buffer[] = []
+  for await (const chunk of stream) {
+    const value: unknown = chunk
+    if (!(value instanceof Uint8Array)) {
+      throw new TypeError('Expected binary download content')
+    }
+    buffers.push(Buffer.from(value))
+  }
+  return {
+    name: download.suggestedFilename(),
+    mimeType: 'application/json',
+    buffer: Buffer.concat(buffers),
+  }
 }
 
 async function fillImportedConnection(page: Page) {
@@ -233,23 +261,7 @@ test('retains the policy after invalid JSON and restores the selected policy fro
   await expect(denied).toBeVisible()
   await expect(page.getByRole('status')).toContainText('deny-private-https / deny-private-service')
 
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download snapshot', exact: true }).click()
-  const download = await downloadPromise
-  const stream = await download.createReadStream()
-  const buffers: Buffer[] = []
-  for await (const chunk of stream) {
-    const value: unknown = chunk
-    if (!(value instanceof Uint8Array)) {
-      throw new TypeError('Expected binary download content')
-    }
-    buffers.push(Buffer.from(value))
-  }
-  const downloadedFile = {
-    name: download.suggestedFilename(),
-    mimeType: 'application/json',
-    buffer: Buffer.concat(buffers),
-  }
+  const downloadedFile = await downloadSnapshot(page)
   await policy.click()
   await page.getByRole('option', { name: 'workload', exact: true }).click()
   await page.clock.setFixedTime(new Date('2026-11-12T10:00:00Z'))
@@ -305,7 +317,9 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
     `/resourceGroups/${longGroup}/`,
   )
   const secondSubscription = '11111111-1111-4111-8111-111111111112'
-  const anotherSubscription = original.replaceAll(subscription, secondSubscription)
+  const anotherSubscription = original
+    .replaceAll(subscription, secondSubscription)
+    .replace('"private-https"', '"second-private-https"')
   await page
     .getByLabel('Configuration text', { exact: true })
     .fill(`[${original},${anotherGroup},${anotherSubscription}]`)
@@ -317,12 +331,13 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
   const duplicatePolicies = page.getByRole('option').filter({ hasText: 'workload' })
   await expect(duplicatePolicies.filter({ hasText: 'example,' })).toHaveCount(4)
   await expect(duplicatePolicies.filter({ hasText: longGroup })).toHaveCount(2)
+  const firstLabel = `workload (example, ${subscription})`
+  await expectVisiblePolicy(page.getByRole('option', { name: firstLabel, exact: true }), firstLabel)
   const label = `workload (example, ${secondSubscription})`
   const option = page.getByRole('option', { name: label, exact: true })
-  await option.scrollIntoViewIfNeeded()
-  expect(await option.getByText(label, { exact: true }).evaluate(fitsWithoutClipping)).toBe(true)
+  await expectVisiblePolicy(option, label)
   await option.click()
-  expect(await policy.getByText(label, { exact: true }).evaluate(fitsWithoutClipping)).toBe(true)
+  await expectVisiblePolicy(policy, label)
   await policy.press('Enter')
   await expect(option).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Escape')
@@ -331,7 +346,13 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
   await expect(page.getByText(`${secondScope}/workload`, { exact: true })).toBeVisible()
   await fillImportedConnection(page)
   await simulate.click()
-  await expect(page.getByRole('status')).toContainText(label)
+  const result = page.getByRole('status')
+  await expect(result).toContainText('second-private-https / allow-private-service')
+  await result.locator('summary').filter({ hasText: label }).press('Enter')
+  await expect(result.getByText(`${secondScope}/workload`, { exact: true })).toBeVisible()
+  await result.getByRole('button', { name: 'Inspect evaluation' }).click()
+  await expect(page.locator('summary').filter({ hasText: 'second-private-https' })).toBeFocused()
+  const downloadedFile = await downloadSnapshot(page)
 
   await page.setViewportSize({ width: 1280, height: 800 })
   await policy.click()
@@ -339,6 +360,10 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
     .getByRole('option', { name: `workload (${longGroup}, ${subscription})`, exact: true })
     .click()
   expect(await policy.evaluate(fitsWithoutClipping)).toBe(true)
+  await page.getByRole('button', { name: 'Import another configuration', exact: true }).click()
+  await page.getByLabel('Upload JSON files', { exact: true }).setInputFiles(downloadedFile)
+  await expect(policy).toHaveText(label)
+  await expect(page.getByText(`${secondScope}/workload`, { exact: true })).toBeVisible()
 })
 
 test('explains incomplete imports and lets users review the configuration', async ({ page }) => {

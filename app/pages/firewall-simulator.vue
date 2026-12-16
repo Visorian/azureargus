@@ -413,9 +413,13 @@ async function hideImportOptions() {
                 >
                   {{ resultPresentation.label }}
                 </h2>
-                <p v-if="selectedPolicy" class="text-sm wrap-anywhere">
-                  Evaluated policy · {{ selectedPolicy.label }}
-                </p>
+                <AppDisclosure
+                  v-if="selectedPolicy"
+                  :title="`Evaluated policy · ${selectedPolicy.label}`"
+                  class="wrap-anywhere"
+                >
+                  <code class="text-xs">{{ selectedPolicy.value }}</code>
+                </AppDisclosure>
                 <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
                   <span class="sr-only">Connection from</span>
                   <code>{{ traffic.sourceIp }}</code>
