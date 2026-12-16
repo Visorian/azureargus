@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { mockManagedDeployment } from './support/deployment'
 import { openSettings } from './support/logsWorkspace'
@@ -14,25 +15,7 @@ const NETWORK_RULE_ROW_PATTERN = /Jul 12.*Network rules.*Allow.*TCP/u
 const EDIT_FILTERS_PATTERN = /^Edit filters/u
 const PRESET_RANGE_PATTERN = /Last 15 minutes/u
 
-test('managed Event Hub uses configured server stream without exposing credentials', async ({
-  page,
-}) => {
-  await mockManagedDeployment(page, { eventHub: true, logAnalytics: true })
-  await mockManagedEventHubStream(page)
-
-  await page.goto('/logs')
-  await expect(page.getByText('Managed User')).toBeVisible({ timeout: 15_000 })
-  const settingsDrawer = await openSettings(page)
-  await expect(page.getByRole('textbox', { name: 'Connection string' })).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: 'Event Hub name' })).toHaveCount(0)
-  await expect(page.getByRole('checkbox', { name: 'Remember connection string' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Connect', exact: true }).click()
-  await expect
-    .poll(async () => await getManagedEventHubRequests(page))
-    .toEqual([{ consumerGroup: '$Default', lookbackMinutes: 15 }])
-  await expect
-    .poll(async () => JSON.stringify(await getManagedEventHubRequests(page)))
-    .not.toContain('connectionString')
+async function sendLiveRecords(page: Page) {
   await enqueueManagedEventHubEnvelope(page, {
     type: 'events',
     events: [
@@ -62,6 +45,142 @@ test('managed Event Hub uses configured server stream without exposing credentia
       },
     ],
   })
+}
+
+async function startInvestigation(page: Page) {
+  await mockManagedDeployment(page, { eventHub: true, logAnalytics: true })
+  await mockManagedEventHubStream(page)
+  await page.route('**/api/log-analytics/dns/readiness', async (route) => {
+    await route.fulfill({ json: { readiness: [] } })
+  })
+  await page.goto('/logs')
+  const settings = await openSettings(page)
+  await settings.getByRole('button', { name: 'Connect', exact: true }).click()
+  await settings.getByRole('button', { name: 'Close' }).click()
+  await sendLiveRecords(page)
+  await expect(page.getByText('2 visible / 2 received')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Search logs' }).fill('managed-stream-record')
+  await expect(page.getByText('1 visible / 2 received')).toBeVisible()
+}
+
+test('a query draft and a cancelled run preserve the live capture until a valid run is confirmed', async ({
+  page,
+}) => {
+  let queries = 0
+  await page.route('**/api/log-analytics/query', async (route) => {
+    queries += 1
+    await route.fulfill({ json: { records: [], limit: 1_000, truncated: false } })
+  })
+  await startInvestigation(page)
+  const analytics = page.getByRole('radio', { name: 'Log Analytics' })
+  const live = page.getByRole('radio', { name: 'Live Event Hub' })
+  const source = page.getByRole('textbox', { name: 'Source address', exact: true })
+  const dns = page.getByRole('radio', { name: 'DNS troubleshooting' })
+  const allLogs = page.getByRole('radio', { name: 'All logs' })
+  await analytics.click()
+  await source.click()
+  await source.fill('10.0.0.4')
+  await dns.click()
+  await page.getByRole('textbox', { name: 'DNS client' }).fill('10.0.0.5')
+  await live.click()
+  await expect(page.getByText('1 entry', { exact: true })).toBeVisible()
+  await allLogs.click()
+  await expect(page.getByText('1 visible / 2 received')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible()
+
+  await analytics.click()
+  await expect(source).toHaveValue('10.0.0.4')
+  const prompt = page.getByRole('dialog', { name: 'End the live session and run this query?' })
+  await source.press('Enter')
+  await expect(prompt.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await live.click()
+  await expect(page.getByText('1 visible / 2 received')).toBeVisible()
+  expect(queries).toBe(0)
+  await analytics.click()
+  await page.getByRole('button', { name: 'Run query' }).click()
+  await prompt.getByRole('button', { name: 'End session and run' }).click()
+  await expect.poll(() => queries).toBe(1)
+  await source.press('Enter')
+  await expect.poll(() => queries).toBe(2)
+  await live.click()
+  await expect(page.getByText('0 visible / 0 received')).toBeVisible()
+  await expect(page.getByText('Not connected', { exact: true })).toBeVisible()
+})
+
+test('invalid DNS queries leave the stream intact and a valid DNS run asks before resetting', async ({
+  page,
+}) => {
+  await startInvestigation(page)
+  await page.getByRole('radio', { name: 'DNS troubleshooting' }).click()
+  await page.getByRole('radio', { name: 'Log Analytics' }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: EDIT_FILTERS_PATTERN }).click()
+  const search = page.getByRole('textbox', { name: 'Domain or DNS search' })
+  await search.fill('a'.repeat(257))
+  await search.press('Enter')
+  await expect(
+    page.getByText('Shorten the query filters and try again.', { exact: true }),
+  ).toBeVisible()
+  await expect(search).toBeVisible()
+  await search.fill('example')
+  await search.press('Enter')
+  const prompt = page.getByRole('dialog', { name: 'End the live session and run this query?' })
+  await prompt.getByRole('button', { name: 'Cancel' }).click()
+  await expect(search).toBeVisible()
+  await expect(search).toHaveValue('example')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByRole('radio', { name: 'Live Event Hub' }).click()
+  await expect(page.getByText('1 entry', { exact: true })).toBeVisible()
+})
+
+test('the simulator preserves a managed investigation and clearing DNS leaves live logs intact', async ({
+  page,
+}) => {
+  await startInvestigation(page)
+  const dns = page.getByRole('radio', { name: 'DNS troubleshooting' })
+  await dns.click()
+  const search = page.getByRole('textbox', { name: 'Domain or DNS search' })
+  await search.fill('winatp')
+  await expect(page.getByText('1 entry', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Rule simulator' }).click()
+  await expect(page.getByRole('heading', { name: 'Rule simulator', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Logs & DNS' }).click()
+  await expect(dns).toBeChecked()
+  await expect(search).toHaveValue('winatp')
+  await expect(page.getByText('1 entry', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await page.getByRole('button', { name: 'Clear DNS results' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear DNS results' }).click()
+  await expect(page.getByText('0 entries', { exact: true })).toBeVisible()
+  await page.getByRole('radio', { name: 'All logs' }).click()
+  await expect(page.getByText('1 visible / 2 received')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Search logs' })).toHaveValue(
+    'managed-stream-record',
+  )
+  expect(await getManagedEventHubRequests(page)).toHaveLength(1)
+})
+
+test('managed Event Hub uses configured server stream without exposing credentials', async ({
+  page,
+}) => {
+  await mockManagedDeployment(page, { eventHub: true, logAnalytics: true })
+  await mockManagedEventHubStream(page)
+
+  await page.goto('/logs')
+  await expect(page.getByText('Managed User')).toBeVisible({ timeout: 15_000 })
+  const settingsDrawer = await openSettings(page)
+  await expect(page.getByRole('textbox', { name: 'Connection string' })).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Event Hub name' })).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'Remember connection string' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect
+    .poll(async () => await getManagedEventHubRequests(page))
+    .toEqual([{ consumerGroup: '$Default', lookbackMinutes: 15 }])
+  await expect
+    .poll(async () => JSON.stringify(await getManagedEventHubRequests(page)))
+    .not.toContain('connectionString')
+  await sendLiveRecords(page)
   await settingsDrawer.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByText('2 visible / 2 received')).toBeVisible()
   await expect(page.getByText('Catching up', { exact: true })).toBeVisible()
@@ -140,7 +259,18 @@ test('managed Event Hub uses configured server stream without exposing credentia
       .filter({ hasText: 'winatp-gw-neu3.microsoft.com.' }),
   ).toBeVisible()
   await page.getByRole('radio', { name: 'All logs' }).click()
-  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  const clear = page.getByRole('button', { name: 'Clear live logs', exact: true })
+  await clear.click()
+  const confirmation = page.getByRole('dialog', { name: 'Clear all live logs?' })
+  await expect(confirmation).toContainText('hidden by filters')
+  await expect(confirmation).toContainText('DNS')
+  await confirmation.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByText('1 visible / 3 received')).toBeVisible()
+  await clear.click()
+  await confirmation.getByRole('button', { name: 'Clear all live logs' }).click()
+  await page.getByRole('radio', { name: 'DNS troubleshooting' }).click()
+  await expect(page.getByText('0 entries', { exact: true })).toBeVisible()
+  await page.getByRole('radio', { name: 'All logs' }).click()
   await expect(page.getByText('0 visible / 0 received')).toBeVisible()
   await enqueueManagedEventHubEnvelope(page, {
     type: 'events',

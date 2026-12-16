@@ -156,7 +156,7 @@ function isIsoTimestamp(value: unknown): value is string {
   )
 }
 
-function isValidFilterObject(value: unknown) {
+export function isValidLogAnalyticsFilters(value: unknown): boolean {
   if (!isJsonObject(value) || !hasExactKeys(value, FILTER_KEYS)) {
     return false
   }
@@ -374,7 +374,7 @@ export function validateLogAnalyticsQueryRequest(
     !hasExactKeys(value, ['from', 'to', 'filters', 'limit', 'storage', 'sort']) ||
     !isIsoTimestamp(value['from']) ||
     !isIsoTimestamp(value['to']) ||
-    !isValidFilterObject(value['filters']) ||
+    !isValidLogAnalyticsFilters(value['filters']) ||
     !isLogAnalyticsQueryLimit(value['limit']) ||
     !isLogAnalyticsStorageKind(value['storage']) ||
     !isValidSortObject(value['sort'])

@@ -1,6 +1,5 @@
 import { ref } from 'vue'
 import type { Ref } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
 
 export type AnalysisMode = 'real-time-analysis' | 'log-analysis'
 
@@ -13,13 +12,12 @@ interface UseAnalysisModeOptions {
   mode: Ref<AnalysisMode>
   pauseRealTime: () => void
   resetRealTime: () => Promise<void>
-  /** Registers the teardown guard for leaving the route; defaults to Vue Router's guard. */
-  onRouteLeave?: (guard: () => Promise<void>) => void
 }
 
 export interface AnalysisModeState {
   commitLogAnalysis: () => Promise<boolean>
   lastError: Ref<string | null>
+  leave: () => Promise<void>
   setMode: (nextMode: AnalysisMode) => Promise<boolean>
   transitioning: Ref<boolean>
 }
@@ -71,28 +69,31 @@ export function useAnalysisMode(options: UseAnalysisModeOptions): AnalysisModeSt
     if (options.mode.value !== 'log-analysis' || logAnalysisCommitted) {
       return false
     }
-    logAnalysisCommitted = true
+    transitioning.value = true
     try {
       await options.resetRealTime()
+      logAnalysisCommitted = true
       return true
     } catch (error: unknown) {
       lastError.value = getErrorMessage(error)
       return false
+    } finally {
+      transitioning.value = false
     }
   }
 
-  const onRouteLeave = options.onRouteLeave ?? onBeforeRouteLeave
-  onRouteLeave(async () => {
+  async function leave() {
     options.abortLogAnalysis()
     try {
       await options.disconnectRealTime()
     } catch {
       // Navigation should not trap the user after teardown was attempted.
     }
-  })
+  }
 
   return {
     commitLogAnalysis,
+    leave,
     lastError,
     setMode,
     transitioning,
