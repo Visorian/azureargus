@@ -242,8 +242,15 @@ describe('Event Hub receiver helpers', () => {
 
     receiver.pause()
     expect(receiver.status.value).toBe('paused')
+    const pauseStart = receiver.lastPause.value?.start
+    expect(pauseStart).toBeTypeOf('number')
+    receiver.clear()
+    expect(receiver.lastPause.value).toStrictEqual({ start: pauseStart })
     receiver.resume()
     expect(receiver.status.value).toBe('connected')
+    expect(receiver.lastPause.value?.end).toBeTypeOf('number')
+    receiver.clear()
+    expect(receiver.lastPause.value).toBeNull()
 
     stream.enqueue(
       encoder.encode(
@@ -381,6 +388,7 @@ describe('Event Hub receiver helpers', () => {
     expect(receiver.status.value).toBe('paused')
     receiver.resume()
     expect(receiver.status.value).toBe('reconnecting')
+    expect(receiver.lastPause.value?.end).toBe(Date.now())
     await vi.advanceTimersByTimeAsync(1_000)
     expect(receiver.status.value).toBe('connected')
     expect(managedFetch).toHaveBeenCalledTimes(2)
@@ -405,6 +413,7 @@ describe('Event Hub receiver helpers', () => {
     receiver.resume()
     expect(receiver.status.value).toBe('reconnecting')
     await receiver.connect(form, 'managed')
+    expect(receiver.lastPause.value).toBeNull()
     receiver.pause()
     receiver.resume()
     await vi.advanceTimersByTimeAsync(30_000)

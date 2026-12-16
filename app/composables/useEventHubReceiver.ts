@@ -84,6 +84,11 @@ export interface NormalizedLogBatchSink {
 
 export type EventHubConnectionMode = 'manual' | 'managed'
 
+interface PauseInterval {
+  start: number
+  end?: number
+}
+
 export interface UseEventHubReceiverReturn {
   status: Ref<ReceiverStatus>
   actionOptions: Ref<string[]>
@@ -98,6 +103,7 @@ export interface UseEventHubReceiverReturn {
   latestSourceTimestamp: Ref<string | null>
   caughtUp: Ref<boolean>
   paused: ComputedRef<boolean>
+  lastPause: Ref<PauseInterval | null>
   getResumeFrom: () => Record<string, number>
   connect: (form: EventHubConnectionForm, mode?: EventHubConnectionMode) => Promise<boolean>
   disconnect: () => Promise<void>
@@ -305,6 +311,7 @@ export function useEventHubReceiver({
   const protocolKeys = new Set(protocolOptions.value.map((value) => value.toLowerCase()))
   const logHistoryPersistence = useLogHistoryPersistence()
   const paused = computed(() => status.value === 'paused')
+  const lastPause = useState<PauseInterval | null>('event-hub-last-pause', () => null)
   const normalizedBatchSinks = new Set<NormalizedLogBatchSink>()
   const resumeFrom = new Map<string, number>()
   let nextRecordIndex = sourceRecordCount.value
@@ -885,6 +892,7 @@ export function useEventHubReceiver({
     }
 
     status.value = 'connecting'
+    lastPause.value = null
     errors.value = []
     visibleLimit.value = form.bufferSize
     latestSourceTimestamp.value = null
@@ -917,6 +925,7 @@ export function useEventHubReceiver({
 
   function pause() {
     if (status.value === 'connected') {
+      lastPause.value = { start: Date.now() }
       status.value = 'paused'
     }
   }
@@ -924,6 +933,9 @@ export function useEventHubReceiver({
   function resume() {
     if (status.value !== 'paused') {
       return
+    }
+    if (lastPause.value) {
+      lastPause.value.end = Date.now()
     }
     if (
       activeConnection?.mode === 'managed' &&
@@ -948,6 +960,9 @@ export function useEventHubReceiver({
     actionKeys.clear()
     protocolKeys.clear()
     receivedCount.value = 0
+    if (!paused.value) {
+      lastPause.value = null
+    }
     sourceRecordCount.value = 0
     nextRecordIndex = 0
     latestSourceTimestamp.value = null
@@ -991,6 +1006,7 @@ export function useEventHubReceiver({
     latestSourceTimestamp,
     caughtUp,
     paused,
+    lastPause,
     getResumeFrom,
     connect,
     disconnect,
