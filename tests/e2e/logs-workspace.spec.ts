@@ -282,6 +282,8 @@ test('log detail identifies an internal RFC 1918 destination', async ({ page }) 
   await startManagedEventHub(page)
   await enqueueDetailLog(page, '172.16.0.1')
 
+  const destination = page.getByRole('gridcell').filter({ hasText: '172.16.0.1' })
+  await expect(destination).toHaveAccessibleName('Internal address (RFC 1918) 172.16.0.1')
   await page.getByRole('row').filter({ hasText: 'deny-web' }).getByRole('gridcell').first().click()
   const dialog = page.getByRole('dialog', { name: 'Log detail' })
   await expect(dialog.getByRole('img', { name: 'Internal address (RFC 1918)' })).toBeVisible()

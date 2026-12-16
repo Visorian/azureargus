@@ -30,6 +30,11 @@ const navigation = useVirtualResultsNavigation(
 </script>
 
 <template>
+  <p id="log-row-help" class="sr-only">
+    Times shown in {{ timeZone }}. Use Up and Down to move between logs.
+    <template v-if="tablet">Use Left and Right to move across columns.</template>
+    Press Enter to open details.
+  </p>
   <div
     ref="viewport"
     class="virtual-results min-h-0 flex-1"
@@ -122,10 +127,5 @@ const navigation = useVirtualResultsNavigation(
         </div>
       </div>
     </RecycleScroller>
-    <p id="log-row-help" class="sr-only">
-      Times shown in {{ timeZone }}. Use Up and Down to move between logs.
-      <template v-if="tablet">Use Left and Right to move across columns.</template>
-      Press Enter to open details.
-    </p>
   </div>
 </template>

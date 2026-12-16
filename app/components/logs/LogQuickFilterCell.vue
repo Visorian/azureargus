@@ -17,13 +17,20 @@ withDefaults(
   },
 )
 const emit = defineEmits<{ filter: [event: MouseEvent] }>()
-defineSlots<{ default?: () => unknown; leading?: () => unknown }>()
+const slots = defineSlots<{ default?: () => unknown; leading?: () => unknown }>()
 const valueId = useId()
+const leadingId = `${valueId}-leading`
 </script>
 
 <template>
-  <span role="gridcell" :aria-labelledby="valueId" class="log-cell">
-    <slot name="leading" />
+  <span
+    role="gridcell"
+    :aria-labelledby="slots.leading ? `${leadingId} ${valueId}` : valueId"
+    class="log-cell"
+  >
+    <span v-if="slots.leading" :id="leadingId" class="inline-flex shrink-0"
+      ><slot name="leading"
+    /></span>
     <span class="log-value" :class="mono && 'font-mono'">
       <span :id="valueId" class="min-w-0 truncate" :title="display || value"
         ><slot>{{ display || value || '—' }}</slot></span

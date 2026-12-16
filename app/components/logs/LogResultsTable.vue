@@ -61,6 +61,10 @@ function ariaSort(key: FirewallLogSortKey) {
 </script>
 
 <template>
+  <p id="log-row-help" class="sr-only">
+    Use Up and Down to move between logs. Press Enter to open details. Tab through the sort buttons
+    to reach the active row's filters.
+  </p>
   <div
     ref="viewport"
     class="log-table virtual-results"
@@ -75,10 +79,6 @@ function ariaSort(key: FirewallLogSortKey) {
     @keydown="navigation.keydown"
     @scroll.capture.passive="navigation.scrolled"
   >
-    <p id="log-row-help" class="sr-only">
-      Use Up and Down to move between logs. Press Enter to open details. Tab through the sort
-      buttons to reach the active row's filters.
-    </p>
     <div class="log-table-inner">
       <div role="row" aria-rowindex="1" class="log-grid log-header">
         <div
