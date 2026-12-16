@@ -193,6 +193,7 @@ const appliedSummary = computed(() => {
     current.protocol,
     isDnsOutcome(current.outcome) ? DNS_OUTCOME_LABELS[current.outcome] : '',
     current.source ? dnsSourceLabel(current.source) : '',
+    showUnidentifiedTransports.value ? 'Includes unidentified DNS transport' : '',
   ].filter(Boolean)
   const lines = [
     `${props.logAnalysis ? 'Applied' : 'Active'} · ${current.client || 'All clients'}${details.length > 0 ? ` · ${details.join(' · ')}` : ''}`,
@@ -362,7 +363,9 @@ defineExpose({ restoreFocus })
           />
         </div>
         <p id="dns-row-help" class="sr-only">
-          Use Up and Down to move between entries. Press Enter to open details.
+          Use Up and Down to move between entries.
+          <template v-if="isMobile && tablet">Use Left and Right to move across columns.</template>
+          Press Enter to open details.
         </p>
         <div
           ref="entryViewport"
@@ -445,7 +448,6 @@ defineExpose({ restoreFocus })
                   :data-result-index="index"
                   :data-dns-entry="item.id"
                   :aria-rowindex="index + (isMobile ? 1 : 2)"
-                  :aria-selected="item.id === navigation.activeId.value"
                   :data-active="item.id === navigation.activeId.value"
                   role="row"
                   tabindex="-1"
@@ -458,9 +460,9 @@ defineExpose({ restoreFocus })
                       type="button"
                       tabindex="-1"
                       class="dns-mobile-entry"
-                      :aria-label="`Open DNS details for ${item.displayText ?? item.queryName ?? 'transport'} from ${dnsEntryClient(item)}`"
                       @click="navigation.select(item)"
                     >
+                      <span class="sr-only">Open DNS details.</span>
                       <div class="flex items-center justify-between gap-2">
                         <NuxtTime
                           :datetime="item.timestamp"

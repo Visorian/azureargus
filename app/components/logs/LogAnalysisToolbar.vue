@@ -34,6 +34,18 @@ const loading = computed(
 const unavailable = computed(
   () => loading.value || !props.queryState?.canRun || Boolean(props.queryState?.rangeError),
 )
+const resultLabel = computed(
+  () => `${props.resultCount} ${props.resultCount === 1 ? 'result' : 'results'}`,
+)
+const filterAnnouncement = ref('')
+// Snapshot the count when filters change. Incoming batches should update only the visible count.
+watch(
+  () => (props.queryState ? null : props.appliedSummary),
+  (summary, previous) => {
+    filterAnnouncement.value =
+      summary && previous ? `Filters matched ${resultLabel.value}. ${summary.join('. ')}` : ''
+  },
+)
 const feedback = computed(() => {
   if (props.queryState?.rangeError) {
     return props.queryState.rangeError
@@ -54,7 +66,7 @@ const feedback = computed(() => {
   if (props.queryState && !props.queryState.canRun) {
     return 'Connect your Azure workspace in Settings to run a query.'
   }
-  return `${props.resultCount} ${props.resultCount === 1 ? 'result' : 'results'}${props.queryState ? '' : ' · Live filters update immediately.'}`
+  return resultLabel.value
 })
 function openFilters() {
   filtersOpen.value = true
@@ -185,20 +197,23 @@ defineExpose({ openFilters, openRange, focusRun, runStarted })
     </div>
     <div class="connection-feedback-row">
       <p
-        :role="queryState?.rangeError || queryState?.error ? 'alert' : 'status'"
+        v-if="queryState"
+        :role="queryState.rangeError || queryState.error ? 'alert' : 'status'"
         aria-live="polite"
-        :class="[
-          queryState?.rangeError || queryState?.error
+        :class="
+          queryState.rangeError || queryState.error
             ? 'text-error'
-            : queryState?.dirty
+            : queryState.dirty
               ? 'text-warning'
-              : 'text-muted',
-          // Live counts already sit in the status bar; keep the announcement for assistive tech.
-          !queryState && !phone && 'sr-only',
-        ]"
+              : 'text-muted'
+        "
       >
         {{ feedback }}
       </p>
+      <template v-else>
+        <p v-if="phone" class="text-muted">{{ resultLabel }} · Live filters update immediately.</p>
+        <span class="sr-only" role="status">{{ filterAnnouncement }}</span>
+      </template>
       <UButton
         v-if="queryState"
         ref="runButton"
