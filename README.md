@@ -465,7 +465,14 @@ binding. Template creates no Azure DNS or certificate resources.
 | Network record correlation | Exact matching `AZFWNetworkRule` and `AzureFirewallNetworkRule` suppress legacy within window |
 | Local log retention        | Optional browser IndexedDB; up to 100,000 parsed records for 24 hours                         |
 | Log Analytics query        | Absolute range up to 24 hours; result limit 100–5,000                                         |
-| Analysis source switch     | Log Analytics pauses live stream; first query disconnects it; returning cancels query         |
+| Analysis source switch     | Log Analytics pauses the stream. The first valid query asks before clearing live results.     |
+
+Editing a query preserves your live logs and DNS results. Returning to Live Event Hub cancels a
+running query. Select Resume to continue a paused stream.
+
+When you visit the rule simulator, a managed stream stays connected and keeps its filters and
+DNS results. Leaving a temporary Event Hub session asks for confirmation because disconnecting
+clears its live and saved records.
 
 ### IP geolocation
 

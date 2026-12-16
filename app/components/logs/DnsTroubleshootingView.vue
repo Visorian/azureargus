@@ -56,7 +56,6 @@ const props = withDefaults(
   },
 )
 const emit = defineEmits<{
-  interaction: [event: Event]
   run: []
   settings: [event: MouseEvent]
   reset: []
@@ -226,13 +225,9 @@ function openQuery(event: MouseEvent) {
     emit('settings', event)
   }
 }
-function run() {
-  toolbar.value?.runStarted()
-  emit('run')
-}
 function retry() {
   toolbar.value?.focusRun()
-  run()
+  emit('run')
 }
 function resetFromEmpty() {
   if (activeFilterCount.value > 0 || showUnidentifiedTransports.value) {
@@ -259,8 +254,7 @@ defineExpose({ restoreFocus })
       :query-state="queryState"
       :active-filter-count="activeFilterCount"
       :applied-summary="appliedSummary"
-      @run="run"
-      @interaction="emit('interaction', $event)"
+      @run="emit('run')"
     >
       <template #search>
         <UInput
