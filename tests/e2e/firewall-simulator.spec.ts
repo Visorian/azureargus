@@ -6,14 +6,18 @@ import type { FirewallJsonObject } from '../../shared/types/firewallSimulator'
 import { mockTemporaryAzure } from './support/temporaryAzure'
 
 const COPY_COMMAND_PATTERN = /^Copy command/u
-const policyScope =
-  '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/example/providers/Microsoft.Network/firewallPolicies'
+const subscription = '11111111-1111-4111-8111-111111111111'
+const policyScope = `/subscriptions/${subscription}/resourceGroups/example/providers/Microsoft.Network/firewallPolicies`
 
 function resourceId(resource: FirewallJsonObject): string {
   if (typeof resource['id'] !== 'string') {
     throw new TypeError('Expected fixture resource ID')
   }
   return resource['id']
+}
+
+function fitsWithoutClipping(element: Element) {
+  return element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight
 }
 
 async function fillImportedConnection(page: Page) {
@@ -299,15 +303,34 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
     '/resourceGroups/example/',
     '/resourceGroups/other-network/',
   )
-  await page.getByLabel('Configuration text', { exact: true }).fill(`[${original},${anotherGroup}]`)
+  const secondSubscription = '11111111-1111-4111-8111-111111111112'
+  const anotherSubscription = original.replaceAll(subscription, secondSubscription)
+  await page
+    .getByLabel('Configuration text', { exact: true })
+    .fill(`[${original},${anotherGroup},${anotherSubscription}]`)
   await page.getByRole('button', { name: 'Load configuration', exact: true }).click()
   await expect(policy).toHaveText('Select a policy')
   await expect(page.getByRole('status')).toHaveCount(0)
+  await page.setViewportSize({ width: 320, height: 720 })
   await policy.click()
   const duplicatePolicies = page.getByRole('option').filter({ hasText: 'workload' })
-  await expect(duplicatePolicies.filter({ hasText: 'example,' })).toHaveCount(2)
+  await expect(duplicatePolicies.filter({ hasText: 'example,' })).toHaveCount(4)
   await expect(duplicatePolicies.filter({ hasText: 'other-network,' })).toHaveCount(2)
+  const label = `workload (example, ${secondSubscription})`
+  const option = page.getByRole('option', { name: label, exact: true })
+  await option.scrollIntoViewIfNeeded()
+  expect(await option.getByText(label, { exact: true }).evaluate(fitsWithoutClipping)).toBe(true)
+  await option.click()
+  expect(await policy.getByText(label, { exact: true }).evaluate(fitsWithoutClipping)).toBe(true)
+  await policy.press('Enter')
+  await expect(option).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Escape')
+  await page.locator('summary').filter({ hasText: 'Policy resource ID' }).press('Enter')
+  const secondScope = policyScope.replace(subscription, secondSubscription)
+  await expect(page.getByText(`${secondScope}/workload`, { exact: true })).toBeVisible()
+  await fillImportedConnection(page)
+  await simulate.click()
+  await expect(page.getByRole('status')).toContainText(label)
 })
 
 test('explains incomplete imports and lets users review the configuration', async ({ page }) => {
