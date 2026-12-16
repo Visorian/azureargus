@@ -130,7 +130,6 @@ export interface UseLogsWorkspaceReturn {
   logTableColumns: ComputedRef<LogTableColumn[]>
   logTimeFormatError: Ref<string | null>
   logTimeZone: ComputedRef<string>
-  logToolbar: Readonly<ShallowRef<{ openFilters: () => void; runStarted: () => void } | null>>
   managedMode: ComputedRef<boolean>
   mobileQueryState: ComputedRef<MobileQueryState>
   mobileSortKey: WritableComputedRef<FirewallLogSortKey>
@@ -226,9 +225,6 @@ export function useLogsWorkspace(
   const activeLens = ref<LogsLens>('all-logs')
   const isMobile = useMediaQuery('(max-width: 1023px)')
   const isPhone = useMediaQuery('(max-width: 640px)')
-  const logToolbar = useTemplateRef<{ openFilters: () => void; runStarted: () => void }>(
-    'logToolbar',
-  )
   const dnsView = useTemplateRef<{ restoreFocus: () => void }>('dnsView')
   const allLogsLensActive = computed(() => activeLens.value === 'all-logs')
   const receiver = useEventHubReceiver({ uiPublishingEnabled: allLogsLensActive })
@@ -968,7 +964,6 @@ export function useLogsWorkspace(
     if (queryDns) {
       await dns.run()
     } else {
-      logToolbar.value?.runStarted()
       await logQuery.run()
     }
   }
@@ -1113,7 +1108,6 @@ export function useLogsWorkspace(
     logTableColumns,
     logTimeFormatError,
     logTimeZone,
-    logToolbar,
     managedMode,
     mobileQueryState,
     mobileSortKey,

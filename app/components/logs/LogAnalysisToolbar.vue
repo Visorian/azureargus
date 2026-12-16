@@ -68,10 +68,6 @@ const feedback = computed(() => {
   }
   return resultLabel.value
 })
-function openFilters() {
-  filtersOpen.value = true
-  nextTick(() => editor.value?.querySelector<HTMLElement>('input,button')?.focus())
-}
 function focusRun() {
   runButton.value?.$el.focus({ preventScroll: true })
 }
@@ -88,7 +84,10 @@ function closeFilters() {
   filtersOpen.value = false
   nextTick(() => toggle.value?.$el.focus({ preventScroll: true }))
 }
-function runStarted() {
+watch(loading, (running) => {
+  if (!running) {
+    return
+  }
   for (const panel of root.value?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? []) {
     const focused = panel.contains(document.activeElement)
     panel.open = false
@@ -100,7 +99,7 @@ function runStarted() {
     filtersOpen.value = false
     nextTick(() => runButton.value?.$el.focus({ preventScroll: true }))
   }
-}
+})
 function run(event: Event) {
   if (!props.queryState || unavailable.value) {
     return
@@ -108,7 +107,6 @@ function run(event: Event) {
   if (event.type === 'click') {
     runButton.value?.$el.focus({ preventScroll: true })
   }
-  runStarted()
   emit('run')
 }
 function keydown(event: KeyboardEvent) {
@@ -136,7 +134,7 @@ watch(phone, (mobile) => {
     filtersOpen.value = true
   }
 })
-defineExpose({ openFilters, openRange, focusRun, runStarted })
+defineExpose({ openRange, focusRun })
 </script>
 
 <template>

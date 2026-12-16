@@ -68,7 +68,6 @@ const {
   logTableColumns,
   logTimeFormatError,
   logTimeZone,
-  logToolbar,
   managedMode,
   mobileQueryState,
   mobileSortKey,
@@ -282,7 +281,6 @@ const {
       class="log-results-section flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <LogsLogAnalysisToolbar
-        ref="logToolbar"
         :result-count="sortedLogs.length"
         :active-filter-count="activeFilterCount"
         :query-state="logAnalysisActive ? mobileQueryState : undefined"
