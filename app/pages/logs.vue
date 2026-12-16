@@ -120,6 +120,26 @@ const {
   prompt.value = details
   return !(await reveal()).isCanceled
 })
+
+const pauseMessage = computed(() => {
+  if (receiver.paused.value) {
+    return 'Incoming records may be skipped while paused.'
+  }
+  const interval = receiver.lastPause.value
+  if (interval?.end === undefined) {
+    return ''
+  }
+  const range = new Intl.DateTimeFormat('en-US', {
+    timeZone: logTimeZone.value,
+    hourCycle: logHourCycle.value,
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatRange(interval.start, interval.end)
+  return `Last pause · ${range} ${logTimeZone.value}. Records may be missing.`
+})
 </script>
 
 <template>
@@ -155,7 +175,7 @@ const {
       :aria-label="`${allLogsLensActive ? 'All logs' : 'DNS troubleshooting'} status and actions`"
     >
       <UBadge
-        v-if="!isPhone"
+        v-if="!isPhone || !logAnalysisActive"
         :color="statusTone"
         variant="subtle"
         :label="mobileStatusLabel"
@@ -163,7 +183,7 @@ const {
         class="logs-status-badge"
       />
       <UBadge
-        v-if="!isPhone && showRealTimeLag"
+        v-if="showRealTimeLag"
         icon="i-lucide-clock-3"
         color="neutral"
         variant="outline"
@@ -180,11 +200,20 @@ const {
       <span v-if="!isPhone" class="text-muted tabular-nums">{{
         allLogsLensActive ? countLabel : dnsCountLabel
       }}</span>
+      <span
+        v-if="!logAnalysisActive"
+        class="logs-pause-message text-warning empty:sr-only"
+        aria-live="polite"
+        >{{ pauseMessage }}</span
+      >
       <div class="ml-auto flex items-center gap-2">
         <UButton
-          v-if="!isPhone && !logAnalysisActive && eventHubConnectionActive"
-          :icon="receiver.status.value === 'paused' ? 'i-lucide-play' : 'i-lucide-pause'"
-          :label="receiver.status.value === 'paused' ? 'Resume' : 'Pause'"
+          v-if="
+            !logAnalysisActive && (receiver.paused.value || receiver.status.value === 'connected')
+          "
+          class="logs-pause"
+          :icon="receiver.paused.value ? 'i-lucide-play' : 'i-lucide-pause'"
+          :label="receiver.paused.value ? 'Resume' : 'Pause'"
           color="neutral"
           variant="outline"
           @click="togglePause"
@@ -287,34 +316,6 @@ const {
         :applied-summary="appliedFilterSummary"
         @run="runActiveLogAnalysis"
       >
-        <template #compactSummary>
-          <p
-            v-for="(line, index) in appliedFilterSummary"
-            :key="index"
-            :class="index === 0 ? 'font-mono' : 'text-muted'"
-          >
-            {{ line }}
-          </p>
-          <span v-if="!logAnalysisActive" class="flex flex-wrap items-center gap-2"
-            ><AppStatusLabel :label="mobileStatusLabel" :tone="statusTone" /><span
-              v-if="showRealTimeLag"
-              class="text-xs text-muted"
-              >Latest ·
-              <NuxtTime
-                :datetime="receiver.latestSourceTimestamp.value!"
-                relative
-                relative-style="narrow"
-                numeric="always"
-                :time-zone="logTimeZone" /></span
-            ><UButton
-              v-if="eventHubConnectionActive"
-              :icon="receiver.status.value === 'paused' ? 'i-lucide-play' : 'i-lucide-pause'"
-              :aria-label="receiver.status.value === 'paused' ? 'Resume' : 'Pause'"
-              color="neutral"
-              variant="ghost"
-              @click="togglePause"
-          /></span>
-        </template>
         <template #filters
           ><LogsLogConnectionFields
             v-model="activeFilters"

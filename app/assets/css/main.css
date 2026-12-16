@@ -1381,6 +1381,10 @@ body {
   .connection-action-pair {
     max-width: none;
   }
+  .logs-pause-message:not(:empty) {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
 @media (width <= 640px) {
   .logs-context-row {
@@ -1408,13 +1412,17 @@ body {
     gap: 4px;
   }
   .logs-status-row {
-    position: absolute;
-    top: 52px;
-    right: 16px;
-    z-index: 10;
-    padding: 0;
+    gap: 4px 8px;
+    padding-block: 0;
+  }
+  .logs-status-row:has(.logs-status-badge) {
+    padding-top: 8px;
   }
   .logs-clear {
+    position: absolute;
+    top: 56px;
+    right: 16px;
+    z-index: 10;
     width: 44px;
     min-width: 44px;
     padding: 8px;
@@ -1469,6 +1477,13 @@ body {
   }
   .dns-filter-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (width < 375px) {
+  .logs-context-row .segmented-choice .iconify,
+  .logs-source-lag [data-slot='leadingIcon'],
+  .logs-pause [data-slot='leadingIcon'] {
+    display: none;
   }
 }
 @media (width < 64rem), (pointer: coarse) {
@@ -1785,6 +1800,9 @@ button.app-identity {
   font-weight: 400;
 }
 @media (width > 900px) {
+  .logs-pause-message {
+    flex: 1 1 12rem;
+  }
   .connection-fields {
     flex-wrap: nowrap;
   }

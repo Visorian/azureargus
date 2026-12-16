@@ -93,6 +93,7 @@ async function enqueueDetailLog(page: Page, destinationIp = '20.30.40.50', proto
 }
 
 test('receiver status indicators follow the active pane actions', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-07-12T16:40:00Z') })
   await startManagedEventHub(page)
   await enqueueDetailLog(page)
 
@@ -126,6 +127,21 @@ test('receiver status indicators follow the active pane actions', async ({ page 
   )
 
   await page.setViewportSize({ height: 812, width: 375 })
+  await expect(dnsControls.getByRole('status')).toHaveText('Paused')
+  await expect(dnsControls).toContainText('Incoming records may be skipped')
+  await page.getByRole('button', { name: EDIT_FILTERS_PATTERN }).click()
+  await expect(page.getByRole('textbox', { name: 'DNS client' })).toBeVisible()
+  await page.clock.fastForward(60_000)
+  await dnsControls.getByRole('button', { name: 'Resume' }).click()
+  await expect(dnsControls.getByRole('status')).toHaveText('Catching up')
+  await expect(dnsControls).toContainText('Records may be missing')
+  await expect(dnsControls).toContainText('16:40:')
+  await expect(dnsControls).toContainText('16:41:')
+  await page.getByRole('radio', { name: 'All logs' }).click()
+  await page.getByRole('button', { name: EDIT_FILTERS_PATTERN }).click()
+  await expect(page.getByRole('textbox', { name: 'Search logs' })).toBeVisible()
+  await expect(allLogsControls.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await expect(allLogsControls).toContainText('16:41:')
   await expect
     .poll(
       async () =>
