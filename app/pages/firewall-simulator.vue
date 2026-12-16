@@ -212,7 +212,7 @@ async function hideImportOptions() {
                 v-model="policyId"
                 :items="policyOptions"
                 placeholder="Select a policy"
-                class="h-auto! w-full"
+                class="w-full lg:h-auto!"
                 :ui="{
                   value: 'text-left whitespace-normal wrap-anywhere',
                   itemLabel: 'whitespace-normal wrap-anywhere',

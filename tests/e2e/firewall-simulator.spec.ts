@@ -299,9 +299,10 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
 
   await page.getByRole('button', { name: 'Import another configuration', exact: true }).click()
   const original = JSON.stringify({ resources: FIREWALL_SIMULATOR_EXAMPLE.resources })
+  const longGroup = 'rg-platform-connectivity-westeurope-production-shared-network-0001'
   const anotherGroup = original.replaceAll(
     '/resourceGroups/example/',
-    '/resourceGroups/other-network/',
+    `/resourceGroups/${longGroup}/`,
   )
   const secondSubscription = '11111111-1111-4111-8111-111111111112'
   const anotherSubscription = original.replaceAll(subscription, secondSubscription)
@@ -315,7 +316,7 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
   await policy.click()
   const duplicatePolicies = page.getByRole('option').filter({ hasText: 'workload' })
   await expect(duplicatePolicies.filter({ hasText: 'example,' })).toHaveCount(4)
-  await expect(duplicatePolicies.filter({ hasText: 'other-network,' })).toHaveCount(2)
+  await expect(duplicatePolicies.filter({ hasText: longGroup })).toHaveCount(2)
   const label = `workload (example, ${secondSubscription})`
   const option = page.getByRole('option', { name: label, exact: true })
   await option.scrollIntoViewIfNeeded()
@@ -331,6 +332,13 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
   await fillImportedConnection(page)
   await simulate.click()
   await expect(page.getByRole('status')).toContainText(label)
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await policy.click()
+  await page
+    .getByRole('option', { name: `workload (${longGroup}, ${subscription})`, exact: true })
+    .click()
+  expect(await policy.evaluate(fitsWithoutClipping)).toBe(true)
 })
 
 test('explains incomplete imports and lets users review the configuration', async ({ page }) => {
