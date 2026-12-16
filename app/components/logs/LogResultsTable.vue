@@ -69,13 +69,18 @@ function ariaSort(key: FirewallLogSortKey) {
     :aria-colcount="columns.length"
     :aria-activedescendant="navigation.activeDescendant.value"
     aria-label="Firewall logs"
+    aria-describedby="log-row-help"
     tabindex="0"
     data-testid="log-table-scroll"
     @keydown="navigation.keydown"
     @scroll.capture.passive="navigation.scrolled"
   >
+    <p id="log-row-help" class="sr-only">
+      Use Up and Down to move between logs. Press Enter to open details. Tab through the sort
+      buttons to reach the active row's filters.
+    </p>
     <div class="log-table-inner">
-      <div role="row" class="log-grid log-header">
+      <div role="row" aria-rowindex="1" class="log-grid log-header">
         <div
           v-for="column in columns"
           :key="column.key"
@@ -109,7 +114,6 @@ function ariaSort(key: FirewallLogSortKey) {
           role="row"
           tabindex="-1"
           :data-active="item.id === navigation.activeId.value"
-          :aria-selected="item.id === navigation.activeId.value"
           :data-log-id="item.id"
           :aria-rowindex="index + 2"
           class="log-grid log-row"
@@ -131,72 +135,66 @@ function ariaSort(key: FirewallLogSortKey) {
               :hour-cycle="hourCycle"
               :time-zone="timeZone"
           /></span>
-          <span role="gridcell" class="log-cell"
-            ><LogsLogQuickFilterCell
-              :tabbable="item.id === navigation.activeId.value"
-              :value="item.category"
-              :display="logCategoryLabel(item.category)"
-              label="category"
-              :active="active('category', item.category)"
-              @filter="filter('category', item.category, item.id)"
-          /></span>
-          <span role="gridcell" class="log-cell"
-            ><LogsLogQuickFilterCell
-              :value="item.action"
-              label="action"
-              :tabbable="item.id === navigation.activeId.value"
-              :active="active('action', item.action)"
-              @filter="filter('action', item.action, item.id)"
-              ><AppStatusLabel
-                :label="item.action || 'Unknown'"
-                :tone="logActionTone(item.action)" /></LogsLogQuickFilterCell
-          ></span>
-          <span role="gridcell" class="log-cell"
-            ><LogsLogQuickFilterCell
-              :tabbable="item.id === navigation.activeId.value"
-              :value="item.protocol"
-              label="protocol"
-              :active="active('protocol', item.protocol)"
-              @filter="filter('protocol', item.protocol, item.id)"
-          /></span>
-          <span role="gridcell" class="log-cell"
-            ><LogsLogQuickFilterCell
-              :tabbable="item.id === navigation.activeId.value"
-              :value="item.sourceIp"
-              label="source"
-              mono
-              :active="active('source', item.sourceIp)"
-              @filter="filter('source', item.sourceIp, item.id)"
-          /></span>
-          <span role="gridcell" class="log-cell"
-            ><LogsLogQuickFilterCell
-              :tabbable="item.id === navigation.activeId.value"
-              :value="item.sourcePort"
-              label="source port"
-              mono
-              :active="active('sourcePort', item.sourcePort)"
-              @filter="filter('sourcePort', item.sourcePort, item.id)"
-          /></span>
-          <span role="gridcell" class="log-cell log-destination"
-            ><DestinationCountryFlag
-              :destination="item.destinationIp"
-              :lookup="lookup" /><LogsLogQuickFilterCell
-              :tabbable="item.id === navigation.activeId.value"
-              :value="item.destinationIp"
-              label="destination"
-              mono
-              :active="active('destination', item.destinationIp)"
-              @filter="filter('destination', item.destinationIp, item.id)"
-          /></span>
-          <span role="gridcell" class="log-cell"
-            ><LogsLogQuickFilterCell
-              :tabbable="item.id === navigation.activeId.value"
-              :value="item.destinationPort"
-              label="destination port"
-              mono
-              :active="active('destinationPort', item.destinationPort)"
-              @filter="filter('destinationPort', item.destinationPort, item.id)"
-          /></span>
+          <LogsLogQuickFilterCell
+            :tabbable="item.id === navigation.activeId.value"
+            :value="item.category"
+            :display="logCategoryLabel(item.category)"
+            label="category"
+            :active="active('category', item.category)"
+            @filter="filter('category', item.category, item.id)"
+          />
+          <LogsLogQuickFilterCell
+            :value="item.action"
+            label="action"
+            :tabbable="item.id === navigation.activeId.value"
+            :active="active('action', item.action)"
+            @filter="filter('action', item.action, item.id)"
+            ><AppStatusLabel :label="item.action || 'Unknown'" :tone="logActionTone(item.action)"
+          /></LogsLogQuickFilterCell>
+          <LogsLogQuickFilterCell
+            :tabbable="item.id === navigation.activeId.value"
+            :value="item.protocol"
+            label="protocol"
+            :active="active('protocol', item.protocol)"
+            @filter="filter('protocol', item.protocol, item.id)"
+          />
+          <LogsLogQuickFilterCell
+            :tabbable="item.id === navigation.activeId.value"
+            :value="item.sourceIp"
+            label="source"
+            mono
+            :active="active('source', item.sourceIp)"
+            @filter="filter('source', item.sourceIp, item.id)"
+          />
+          <LogsLogQuickFilterCell
+            :tabbable="item.id === navigation.activeId.value"
+            :value="item.sourcePort"
+            label="source port"
+            mono
+            :active="active('sourcePort', item.sourcePort)"
+            @filter="filter('sourcePort', item.sourcePort, item.id)"
+          />
+          <LogsLogQuickFilterCell
+            class="log-destination"
+            :tabbable="item.id === navigation.activeId.value"
+            :value="item.destinationIp"
+            label="destination"
+            mono
+            :active="active('destination', item.destinationIp)"
+            @filter="filter('destination', item.destinationIp, item.id)"
+          >
+            <template #leading>
+              <DestinationCountryFlag :destination="item.destinationIp" :lookup="lookup" />
+            </template>
+          </LogsLogQuickFilterCell>
+          <LogsLogQuickFilterCell
+            :tabbable="item.id === navigation.activeId.value"
+            :value="item.destinationPort"
+            label="destination port"
+            mono
+            :active="active('destinationPort', item.destinationPort)"
+            @filter="filter('destinationPort', item.destinationPort, item.id)"
+          />
           <span
             role="gridcell"
             class="log-cell log-rule"

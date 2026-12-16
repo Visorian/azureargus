@@ -21,6 +21,11 @@ const ONE_FILTER_PATTERN = /^Edit filters.*\(1\)/u
 const PRESET_RANGE_PATTERN = /Last 15 minutes/u
 const JULY_RANGE_PATTERN = /21 Jul/u
 const RECORD_PATTERN = /record-\d+/u
+const QUICK_FILTER_PATTERN = /Filter by/u
+const GRID_HELP_PATTERN = /Up and Down.*Enter.*details/u
+const LOG_CARD_PATTERN = /05:09:24 PM.*DNS query.*10\.140\.16\.133:29135.*midnight\.example\./u
+const DNS_CARD_PATTERN =
+  /05:09:24 PM.*Response received.*midnight\.example\..*10\.140\.16\.133:29135/u
 
 function ipCountryRequestIps(body: unknown) {
   if (!isIpCountryLookupRequest(body)) {
@@ -83,7 +88,7 @@ async function enqueueDetailLog(page: Page, destinationIp = '20.30.40.50', proto
     ],
   })
   await expect(
-    page.getByRole('status').filter({ hasText: '1 result · Live filters update immediately.' }),
+    page.getByRole('grid', { name: 'Firewall logs' }).getByText('deny-web'),
   ).toBeVisible()
 }
 
@@ -515,10 +520,13 @@ test('keeps live results visible and controls focused while scrolling, sorting a
   await expect(date).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(date).toBeFocused()
-  const action = grid
-    .locator('[data-result-index]')
-    .filter({ has: page.getByText('record-0', { exact: true }) })
-    .getByRole('button', { name: 'Filter by action: Deny', exact: true })
+  const row = grid.getByRole('row').filter({ has: page.getByText('record-0', { exact: true }) })
+  const action = row.getByRole('button', { name: 'Filter by action: Deny', exact: true })
+  const announcement = page.getByTestId('log-analysis-toolbar').getByRole('status')
+  await expect(grid).toHaveAccessibleDescription(GRID_HELP_PATTERN)
+  await expect(row).not.toHaveAttribute('aria-selected')
+  await expect(row).not.toHaveAccessibleName(QUICK_FILTER_PATTERN)
+  await expect(announcement).toBeEmpty()
   await action.focus()
   await enqueueManagedEventHubEnvelope(page, {
     type: 'events',
@@ -535,9 +543,11 @@ test('keeps live results visible and controls focused while scrolling, sorting a
     ],
   })
   await expect(page.getByText('601 visible / 601 received', { exact: true })).toBeVisible()
+  await expect(announcement).toBeEmpty()
   await expect(action).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(grid).toBeFocused()
+  await expect(announcement).toContainText('301 results')
   await expectActiveResultVisible(grid)
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   await grid.focus()
@@ -873,6 +883,15 @@ test.describe('time display preferences', () => {
     await expect(
       reloadedTable.getByRole('row').filter({ hasText: '20.30.40.50' }).locator('time'),
     ).toHaveText(['Jul 21', '05:09:24 AM'])
+    await page.setViewportSize({ width: 390, height: 844 })
+    const logCard = reloadedTable.getByRole('button').filter({ hasText: 'midnight.example.' })
+    await expect(logCard).toBeVisible()
+    await expect(logCard).toHaveAccessibleName(LOG_CARD_PATTERN)
+    await page.getByRole('radio', { name: 'DNS troubleshooting' }).click()
+    const dnsGrid = page.getByRole('grid', { name: 'DNS results' })
+    await expect(dnsGrid).toHaveAccessibleDescription(GRID_HELP_PATTERN)
+    await expect(dnsGrid.getByRole('row')).not.toHaveAttribute('aria-selected')
+    await expect(dnsGrid.getByRole('button')).toHaveAccessibleName(DNS_CARD_PATTERN)
   })
 
   test('keeps range entry and applied scope in UTC across display preferences', async ({

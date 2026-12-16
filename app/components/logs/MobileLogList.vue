@@ -9,7 +9,6 @@ import type { LogHourCycle } from '~/composables/useLogTimeFormat'
 import { formatLogEndpoint, logActionTone, logDestination } from '~/utils/logFilterPresentation'
 
 const props = defineProps<{
-  formatTimestamp: (timestamp: string) => string
   lookup: IpCountryLookupClient
   logs: FirewallLogRecord[]
   timeZone: string
@@ -37,6 +36,7 @@ const navigation = useVirtualResultsNavigation(
     data-testid="mobile-log-list"
     role="grid"
     aria-label="Firewall logs"
+    aria-describedby="log-row-help"
     :aria-rowcount="logs.length"
     :aria-colcount="1"
     :aria-activedescendant="navigation.activeDescendant.value"
@@ -63,7 +63,6 @@ const navigation = useVirtualResultsNavigation(
         :data-result-index="index"
         role="row"
         :data-active="item.id === navigation.activeId.value"
-        :aria-selected="item.id === navigation.activeId.value"
         :aria-rowindex="index + 1"
         class="log-mobile-row"
       >
@@ -73,9 +72,9 @@ const navigation = useVirtualResultsNavigation(
             type="button"
             class="log-mobile-card"
             :class="tablet && index % 2 === 1 && 'log-mobile-card-second'"
-            :aria-label="`Open log details. ${item.action || 'Unknown action'}, ${item.protocol || 'unknown protocol'}, from ${formatLogEndpoint(item.sourceIp, item.sourcePort)} to ${formatLogEndpoint(item.destinationIp, item.destinationPort)} at ${formatTimestamp(item.timestamp)}. ${item.rule || item.category}.`"
             @click="navigation.select(item)"
           >
+            <span class="sr-only">Open log details.</span>
             <span class="flex items-center justify-between gap-2"
               ><NuxtTime
                 :datetime="item.timestamp"
@@ -123,6 +122,10 @@ const navigation = useVirtualResultsNavigation(
         </div>
       </div>
     </RecycleScroller>
-    <p class="sr-only">Times shown in {{ timeZone }}. Open a log to view all fields.</p>
+    <p id="log-row-help" class="sr-only">
+      Times shown in {{ timeZone }}. Use Up and Down to move between logs.
+      <template v-if="tablet">Use Left and Right to move across columns.</template>
+      Press Enter to open details.
+    </p>
   </div>
 </template>

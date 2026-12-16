@@ -368,7 +368,6 @@ const {
           v-if="isMobile && sortedLogs.length"
           :logs="sortedLogs"
           :lookup="ipCountryLookup"
-          :format-timestamp="formatLogTimestamp"
           :time-zone="logTimeZone"
           :hour-cycle="logHourCycle"
           @select="selectLog"
