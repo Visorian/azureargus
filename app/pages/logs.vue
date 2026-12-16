@@ -138,7 +138,7 @@ const pauseMessage = computed(() => {
     minute: '2-digit',
     second: '2-digit',
   }).formatRange(interval.start, interval.end)
-  return `Last pause · ${range} ${logTimeZone.value}. Records may be missing.`
+  return `Last pause · ${range} ${logTimeZone.value}. Records arriving during this pause may be missing.`
 })
 </script>
 

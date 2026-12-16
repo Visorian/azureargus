@@ -134,7 +134,7 @@ test('receiver status indicators follow the active pane actions', async ({ page 
   await page.clock.fastForward(60_000)
   await dnsControls.getByRole('button', { name: 'Resume' }).click()
   await expect(dnsControls.getByRole('status')).toHaveText('Catching up')
-  await expect(dnsControls).toContainText('Records may be missing')
+  await expect(dnsControls).toContainText('Records arriving during this pause may be missing')
   await expect(dnsControls).toContainText('16:40:')
   await expect(dnsControls).toContainText('16:41:')
   await page.getByRole('radio', { name: 'All logs' }).click()
