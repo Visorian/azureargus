@@ -56,7 +56,6 @@ const props = withDefaults(
   },
 )
 const emit = defineEmits<{
-  interaction: [event: Event]
   run: []
   settings: [event: MouseEvent]
   reset: []
@@ -260,7 +259,6 @@ defineExpose({ restoreFocus })
       :active-filter-count="activeFilterCount"
       :applied-summary="appliedSummary"
       @run="run"
-      @interaction="emit('interaction', $event)"
     >
       <template #search>
         <UInput

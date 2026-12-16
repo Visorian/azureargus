@@ -144,9 +144,11 @@ test('workspace controls keep sources and views separate from result actions', a
   await expect(views).toBeVisible()
   await expect(workspace.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
   await expect(workspace.getByRole('status')).toHaveCount(0)
-  await expect(workspace.getByRole('button', { name: 'Clear', exact: true })).toHaveCount(0)
+  await expect(workspace.getByRole('button', { name: 'Clear live logs', exact: true })).toHaveCount(
+    0,
+  )
   await expect(views.getByRole('radio', { name: 'All logs', exact: true })).toBeChecked()
-  await expect(page.getByRole('button', { name: 'Clear', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Clear live logs', exact: true })).toBeDisabled()
   await views.getByRole('radio', { name: 'DNS troubleshooting', exact: true }).check()
   await expect(page.getByRole('button', { name: 'Clear DNS results' })).toBeDisabled()
   await expectLeftInSameRow(
@@ -417,7 +419,8 @@ test('keeps recent logs visible when delayed batches exceed the display and raw 
   const detail = page.getByRole('dialog', { name: 'Log detail' })
   await expect(detail.getByText('Sep 15, 2026, 13:45:31', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
-  await status.getByRole('button', { name: 'Clear', exact: true }).click()
+  await status.getByRole('button', { name: 'Clear live logs', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear all live logs' }).click()
   await expect(page.getByText('0 visible / 0 received')).toBeVisible()
 })
 

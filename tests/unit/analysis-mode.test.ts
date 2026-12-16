@@ -2,14 +2,6 @@ import { ref } from 'vue'
 
 import { useAnalysisMode } from '../../app/composables/useAnalysisMode'
 
-type RouteLeaveGuard = () => Promise<void>
-
-const routeLeaveGuards: RouteLeaveGuard[] = []
-
-function registerRouteLeaveGuard(guard: RouteLeaveGuard) {
-  routeLeaveGuards.push(guard)
-}
-
 function createVoidMock() {
   return vi.fn<() => void>()
 }
@@ -21,10 +13,6 @@ function createAsyncVoidMock() {
 function createDeferred(): PromiseWithResolvers<void> {
   return Promise.withResolvers()
 }
-
-beforeEach(() => {
-  routeLeaveGuards.length = 0
-})
 
 describe('analysis mode orchestration', () => {
   it('pauses Real-time without disconnecting before activating Log Analysis', async () => {
@@ -40,7 +28,6 @@ describe('analysis mode orchestration', () => {
       mode,
       pauseRealTime,
       resetRealTime: createAsyncVoidMock(),
-      onRouteLeave: registerRouteLeaveGuard,
     })
 
     await expect(state.setMode('log-analysis')).resolves.toBe(true)
@@ -61,7 +48,6 @@ describe('analysis mode orchestration', () => {
       mode,
       pauseRealTime: createVoidMock(),
       resetRealTime: createAsyncVoidMock(),
-      onRouteLeave: registerRouteLeaveGuard,
     })
 
     await expect(state.setMode('log-analysis')).resolves.toBe(false)
@@ -83,7 +69,6 @@ describe('analysis mode orchestration', () => {
       mode,
       pauseRealTime: createVoidMock(),
       resetRealTime: createAsyncVoidMock(),
-      onRouteLeave: registerRouteLeaveGuard,
     })
 
     await expect(state.setMode('real-time-analysis')).resolves.toBe(true)
@@ -105,7 +90,6 @@ describe('analysis mode orchestration', () => {
         throw new Error('pause failed')
       }),
       resetRealTime: createAsyncVoidMock(),
-      onRouteLeave: registerRouteLeaveGuard,
     })
 
     await expect(state.setMode('log-analysis')).resolves.toBe(false)
@@ -119,7 +103,7 @@ describe('analysis mode orchestration', () => {
     const disconnectRealTime = vi.fn<() => Promise<void>>(async () => {
       await disconnect.promise
     })
-    useAnalysisMode({
+    const state = useAnalysisMode({
       abortLogAnalysis,
       canUseLogAnalysis: ref(true),
       canUseRealTime: ref(true),
@@ -128,15 +112,8 @@ describe('analysis mode orchestration', () => {
       mode: ref('real-time-analysis'),
       pauseRealTime: createVoidMock(),
       resetRealTime: createAsyncVoidMock(),
-      onRouteLeave: registerRouteLeaveGuard,
     })
-    const guard = routeLeaveGuards.at(-1)
-
-    expect(guard).toBeDefined()
-    if (!guard) {
-      throw new Error('Route leave guard was not registered.')
-    }
-    const leave = guard()
+    const leave = state.leave()
     expect(abortLogAnalysis).toHaveBeenCalledOnce()
     expect(disconnectRealTime).toHaveBeenCalledOnce()
 
@@ -156,7 +133,6 @@ describe('analysis mode orchestration', () => {
       mode,
       pauseRealTime: createVoidMock(),
       resetRealTime,
-      onRouteLeave: registerRouteLeaveGuard,
     })
 
     await state.setMode('log-analysis')

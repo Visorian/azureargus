@@ -204,6 +204,18 @@ test('starting a temporary Event Hub session removes predecessor history', async
   await settingsDrawer.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(searchInput).toHaveValue('')
   await expect(page.getByRole('main')).toBeVisible()
+
+  const simulator = page.getByRole('link', { name: 'Rule simulator' })
+  await simulator.click()
+  const leave = page.getByRole('dialog', { name: 'Leave the temporary Event Hub session?' })
+  await expect(leave).toBeVisible()
+  await leave.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page).toHaveURL(LOGS_URL_PATTERN)
+  await simulator.click()
+  await leave.getByRole('button', { name: 'Disconnect and leave' }).click()
+  await expect(page.getByRole('heading', { name: 'Rule simulator', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Logs & DNS' }).click()
+  await expect(page.getByText('Not connected', { exact: true })).toBeVisible()
 })
 
 test('invalid Event Hub settings stay idle and show validation errors', async ({ page }) => {

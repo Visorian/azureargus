@@ -108,7 +108,7 @@ function isIsoTimestamp(value: unknown): value is string {
   )
 }
 
-function isFilters(value: unknown): value is DnsFilters {
+export function isValidDnsFilters(value: unknown): value is DnsFilters {
   return (
     isJsonObject(value) &&
     hasExactKeys(value, FILTER_KEYS) &&
@@ -131,7 +131,7 @@ export function validateDnsListQueryRequest(value: unknown): value is DnsListQue
     isIsoTimestamp(value['from']) &&
     isIsoTimestamp(value['to']) &&
     validRange(value['from'], value['to']) &&
-    isFilters(value['filters']) &&
+    isValidDnsFilters(value['filters']) &&
     isLogAnalyticsQueryLimit(value['limit']) &&
     isOneOf(LOG_ANALYTICS_STORAGE_KINDS, value['storage'])
   )

@@ -1,5 +1,19 @@
 <script setup lang="ts">
+import { useConfirmDialog } from '@vueuse/core'
+
+import type { LogsConfirmation } from '~/composables/useLogsWorkspace'
+
+defineOptions({ name: 'LogsPage' })
 definePageMeta({ layout: 'application' })
+
+const { isRevealed, reveal, confirm, cancel } = useConfirmDialog()
+const prompt = shallowRef<LogsConfirmation>()
+onDeactivated(() => {
+  if (isRevealed.value) {
+    cancel()
+  }
+})
+
 const {
   actions,
   activeFilterCount,
@@ -16,7 +30,6 @@ const {
   clearActiveResults,
   clearClosedDetail,
   clearingLogHistory,
-  commitLogAnalysisInteraction,
   connect,
   connectTemporaryLogAnalytics,
   connecting,
@@ -70,7 +83,6 @@ const {
   restoreDnsFocus,
   restoreSettingsFocus,
   runActiveLogAnalysis,
-  runLogAnalysis,
   selectLog,
   selectMode,
   selectedLog,
@@ -102,7 +114,13 @@ const {
   updateLogRetention,
   use12HourTime,
   useLocalTime,
-} = useLogsWorkspace()
+} = useLogsWorkspace(async (details) => {
+  if (isRevealed.value) {
+    return false
+  }
+  prompt.value = details
+  return !(await reveal()).isCanceled
+})
 </script>
 
 <template>
@@ -176,19 +194,32 @@ const {
           class="logs-clear"
           icon="i-lucide-trash-2"
           :label="
-            dnsLensActive ? 'Clear DNS results' : logAnalysisActive ? 'Clear results' : 'Clear'
+            dnsLensActive
+              ? 'Clear DNS results'
+              : logAnalysisActive
+                ? 'Clear results'
+                : 'Clear live logs'
           "
           color="neutral"
           variant="outline"
           :disabled="
             dnsLensActive
-              ? dns.queriedEntryCount.value === 0 && dns.unidentifiedTransportCount.value === 0
-              : sortedLogs.length === 0
+              ? !dns.hasResults.value
+              : logAnalysisActive
+                ? !logQuery.records.value.length
+                : !receiver.receivedCount.value
           "
           @click="clearActiveResults"
         />
       </div>
     </div>
+    <AppConfirmDialog
+      v-if="prompt"
+      v-bind="prompt"
+      :open="isRevealed"
+      @confirm="confirm()"
+      @update:open="!$event && isRevealed && cancel()"
+    />
     <LogsSettingsDrawer
       v-model:open="settingsOpen"
       v-model:use12-hour="use12HourTime"
@@ -217,47 +248,38 @@ const {
         @disconnect="disconnectEventHub"
         @update-log-retention="updateLogRetention"
       />
-      <div
+      <LogsLogAnalyticsSettingsPanel
         v-else
-        @click.capture="commitLogAnalysisInteraction"
-        @input.capture="commitLogAnalysisInteraction"
-        @change.capture="commitLogAnalysisInteraction"
-      >
-        <LogsLogAnalyticsSettingsPanel
-          v-model:query-storage="logAnalyticsStorage"
-          v-model:tenant-id="temporaryTenantId"
-          v-model:workspace-id="temporaryWorkspaceId"
-          v-model:query-limit="logAnalyticsQueryLimit"
-          :admin-consent-url="temporaryAdminConsentUrl"
-          :dns-readiness="dnsSourceReadiness.readiness.value"
-          :dns-readiness-status="dnsSourceReadiness.status.value"
-          :lens="activeLens"
-          :temporary="temporaryLogAnalyticsMode"
-          :temporary-auth-error="temporaryLogAnalyticsAuth.lastError.value"
-          :temporary-auth-status="temporaryLogAnalyticsAuth.status.value"
-          :temporary-access-error="temporaryAccessError"
-          :temporary-access-status="temporaryAccessStatus"
-          :temporary-log-analytics-authorized="temporaryLogAnalyticsAuth.authorized.value"
-          :temporary-log-analytics-authorizing="temporaryLogAnalyticsAuthorizing"
-          :temporary-azure-username="temporaryAzureUsername"
-          :tenant-options="temporaryTenants"
-          :workspace-options="temporaryWorkspaces"
-          @change-tenant="changeTemporaryTenant"
-          @change-workspace="changeTemporaryWorkspace"
-          @connect-azure="connectTemporaryLogAnalytics"
-          @disconnect-azure="disconnectTemporaryLogAnalytics"
-          @authorize-log-analytics="authorizeTemporaryLogAnalytics"
-          @refresh-azure-access="refreshTemporaryAzureAccess"
-          @refresh-readiness="dnsSourceReadiness.refresh()"
-        />
-      </div>
+        v-model:query-storage="logAnalyticsStorage"
+        v-model:tenant-id="temporaryTenantId"
+        v-model:workspace-id="temporaryWorkspaceId"
+        v-model:query-limit="logAnalyticsQueryLimit"
+        :admin-consent-url="temporaryAdminConsentUrl"
+        :dns-readiness="dnsSourceReadiness.readiness.value"
+        :dns-readiness-status="dnsSourceReadiness.status.value"
+        :lens="activeLens"
+        :temporary="temporaryLogAnalyticsMode"
+        :temporary-auth-error="temporaryLogAnalyticsAuth.lastError.value"
+        :temporary-auth-status="temporaryLogAnalyticsAuth.status.value"
+        :temporary-access-error="temporaryAccessError"
+        :temporary-access-status="temporaryAccessStatus"
+        :temporary-log-analytics-authorized="temporaryLogAnalyticsAuth.authorized.value"
+        :temporary-log-analytics-authorizing="temporaryLogAnalyticsAuthorizing"
+        :temporary-azure-username="temporaryAzureUsername"
+        :tenant-options="temporaryTenants"
+        :workspace-options="temporaryWorkspaces"
+        @change-tenant="changeTemporaryTenant"
+        @change-workspace="changeTemporaryWorkspace"
+        @connect-azure="connectTemporaryLogAnalytics"
+        @disconnect-azure="disconnectTemporaryLogAnalytics"
+        @authorize-log-analytics="authorizeTemporaryLogAnalytics"
+        @refresh-azure-access="refreshTemporaryAzureAccess"
+        @refresh-readiness="dnsSourceReadiness.refresh()"
+      />
     </LogsSettingsDrawer>
     <section
       v-if="allLogsLensActive"
       class="log-results-section flex min-h-0 flex-1 flex-col overflow-hidden"
-      @click.capture="commitLogAnalysisInteraction"
-      @input.capture="commitLogAnalysisInteraction"
-      @change.capture="commitLogAnalysisInteraction"
     >
       <LogsLogAnalysisToolbar
         ref="logToolbar"
@@ -266,7 +288,6 @@ const {
         :query-state="logAnalysisActive ? mobileQueryState : undefined"
         :applied-summary="appliedFilterSummary"
         @run="runActiveLogAnalysis"
-        @interaction="commitLogAnalysisInteraction"
       >
         <template #compactSummary>
           <p
@@ -420,18 +441,12 @@ const {
             label="Retry query"
             color="neutral"
             variant="outline"
-            @click="runLogAnalysis()"
+            @click="runActiveLogAnalysis"
           />
         </div>
       </div>
     </section>
-    <section
-      v-else
-      class="log-results-section flex min-h-0 flex-1 flex-col overflow-hidden"
-      @click.capture="commitLogAnalysisInteraction"
-      @input.capture="commitLogAnalysisInteraction"
-      @change.capture="commitLogAnalysisInteraction"
-    >
+    <section v-else class="log-results-section flex min-h-0 flex-1 flex-col overflow-hidden">
       <LogsDnsTroubleshootingView
         ref="dnsView"
         v-model:show-unidentified-transports="dns.showUnidentifiedTransports.value"
@@ -451,7 +466,6 @@ const {
         :filter-options="dns.filterOptions.value"
         :applied-filters="dns.appliedFilters.value"
         :applied-range="dns.appliedRange.value"
-        @interaction="commitLogAnalysisInteraction"
         @run="runActiveLogAnalysis"
         @settings="openSettings"
         @update:filters="updateDnsFilters"

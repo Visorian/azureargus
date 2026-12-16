@@ -12,7 +12,7 @@ const props = withDefaults(
   }>(),
   { activeFilterCount: 0, queryState: null, appliedSummary: () => [] },
 )
-const emit = defineEmits<{ interaction: [event: Event]; run: [] }>()
+const emit = defineEmits<{ run: [] }>()
 defineSlots<{
   search?: () => unknown
   filters?: () => unknown
@@ -105,7 +105,6 @@ function run(event: Event) {
   if (!props.queryState || unavailable.value) {
     return
   }
-  emit('interaction', event)
   if (event.type === 'click') {
     runButton.value?.$el.focus({ preventScroll: true })
   }
@@ -182,9 +181,6 @@ defineExpose({ openFilters, openRange, focusRun, runStarted })
       ref="editor"
       class="connection-editor"
       data-testid="log-filter-panel"
-      @click.capture="emit('interaction', $event)"
-      @input.capture="emit('interaction', $event)"
-      @change.capture="emit('interaction', $event)"
     >
       <div class="connection-fields"><slot name="filters" /></div>
       <div class="connection-toolbar-row" data-testid="log-filter-row">

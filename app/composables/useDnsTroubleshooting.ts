@@ -58,6 +58,7 @@ export interface UseDnsTroubleshootingReturn {
   appliedFilters: Ref<DnsFilters | null>
   appliedRange: Ref<{ from: string; to: string } | null>
   clearActiveDataset: () => void
+  clearLogAnalysis: () => void
   closeDetail: () => void
   detail: ShallowRef<DnsDetailQueryResponse | null>
   detailError: Ref<string | null>
@@ -66,11 +67,11 @@ export interface UseDnsTroubleshootingReturn {
   entriesTruncated: ComputedRef<boolean>
   filterOptions: ComputedRef<DnsFilterOptions>
   filtersDirty: ComputedRef<boolean>
+  hasResults: ComputedRef<boolean>
   filters: ComputedRef<DnsFilters>
   queriedEntryCount: ComputedRef<number>
   lastError: ComputedRef<string | null>
   rangeDirty: ComputedRef<boolean>
-  rangeError: Ref<string | null>
   resetFilters: () => void
   resetRealtimeFilters: () => void
   run: () => Promise<boolean>
@@ -256,7 +257,6 @@ export function useDnsTroubleshooting(
   const logLastError = ref<string | null>(null)
   const realtimeEntriesTruncated = ref(false)
   const realtimeTransportsTruncated = ref(false)
-  const rangeError = ref<string | null>(null)
   const selectedEntry = ref<DnsEntry | null>(null)
   const detail = shallowRef<DnsDetailQueryResponse | null>(null)
   const detailStatus = ref<DnsRequestStatus>('idle')
@@ -498,10 +498,8 @@ export function useDnsTroubleshooting(
     )
     const parsed = parseLogAnalysisDateRange(options.draftRange)
     if (!parsed.ok) {
-      rangeError.value = parsed.error
       return false
     }
-    rangeError.value = null
     return await executeList(parsed.value)
   }
 
@@ -567,17 +565,24 @@ export function useDnsTroubleshooting(
     realtimeShowUnidentifiedTransports.value = false
   }
 
-  function clearActiveDataset() {
-    closeDetail()
+  function clearLogAnalysis() {
     if (options.mode.value === 'log-analysis') {
-      abortList()
-      logResponse.value = null
-      appliedRange.value = null
-      appliedFilters.value = null
-      logStatus.value = 'idle'
-      logLastError.value = null
+      closeDetail()
+    }
+    abortList()
+    logResponse.value = null
+    appliedRange.value = null
+    appliedFilters.value = null
+    logStatus.value = 'idle'
+    logLastError.value = null
+  }
+
+  function clearActiveDataset() {
+    if (options.mode.value === 'log-analysis') {
+      clearLogAnalysis()
       return
     }
+    closeDetail()
     store.clear()
     realtimeEntries.value = []
     realtimeTransports.value = []
@@ -597,17 +602,7 @@ export function useDnsTroubleshooting(
     closeDetail()
     scheduleRealtimePublish()
   })
-  watch(options.storage, () => {
-    if (options.mode.value === 'log-analysis') {
-      clearActiveDataset()
-    }
-  })
-  watch(
-    () => [options.draftRange.from, options.draftRange.to],
-    () => {
-      rangeError.value = null
-    },
-  )
+  watch(options.storage, clearLogAnalysis)
   onScopeDispose(() => {
     abort()
     cancelRealtimePublish()
@@ -619,6 +614,7 @@ export function useDnsTroubleshooting(
     appliedFilters,
     appliedRange,
     clearActiveDataset,
+    clearLogAnalysis,
     closeDetail,
     detail,
     detailError,
@@ -627,11 +623,11 @@ export function useDnsTroubleshooting(
     entriesTruncated,
     filterOptions,
     filtersDirty,
+    hasResults: computed(() => entries.value.length > 0 || transports.value.length > 0),
     filters,
     queriedEntryCount: computed(() => filteredNamedEntries.value.length),
     lastError,
     rangeDirty,
-    rangeError,
     resetFilters,
     resetRealtimeFilters,
     run,

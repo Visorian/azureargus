@@ -1,5 +1,6 @@
 import { useMediaQuery } from '@vueuse/core'
 import type { ComputedRef, Ref, ShallowRef, WritableComputedRef } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
 import type { AzureAccessibleTenant, AzureAccessibleWorkspace } from '#shared/types/azureAccess'
 import type {
@@ -18,8 +19,10 @@ import type {
   FirewallLogSortState,
 } from '#shared/types/firewall'
 import type { LogAnalyticsQueryResponse, LogAnalyticsStorageKind } from '#shared/types/logAnalytics'
+import { isValidDnsFilters } from '#shared/utils/dnsLogAnalyticsQuery'
 import { hasDnsReadinessData } from '#shared/utils/dnsReadiness'
 import { DEFAULT_LOG_ANALYTICS_QUERY_LIMIT } from '#shared/utils/logAnalytics'
+import { isValidLogAnalyticsFilters } from '#shared/utils/logAnalyticsQuery'
 import type { AnalysisMode } from '~/composables/useAnalysisMode'
 import type {
   DnsReadinessTarget,
@@ -86,10 +89,9 @@ export interface UseLogsWorkspaceReturn {
   categories: ComputedRef<string[]>
   changeTemporaryTenant: (tenantId: string) => void
   changeTemporaryWorkspace: (workspaceId: string) => void
-  clearActiveResults: () => void
+  clearActiveResults: () => Promise<void>
   clearClosedDetail: () => void
   clearingLogHistory: Ref<boolean>
-  commitLogAnalysisInteraction: (event: Event) => void
   connect: () => Promise<void>
   connectTemporaryLogAnalytics: () => Promise<void>
   connecting: Ref<boolean>
@@ -143,7 +145,6 @@ export interface UseLogsWorkspaceReturn {
   restoreDnsFocus: (event: Event) => Promise<void>
   restoreSettingsFocus: (event: Event) => void
   runActiveLogAnalysis: () => Promise<void>
-  runLogAnalysis: () => Promise<void>
   selectLog: (log: FirewallLogRecord) => void
   selectMode: (mode: AnalysisMode) => void
   selectedLog: Ref<FirewallLogRecord | null>
@@ -177,7 +178,15 @@ export interface UseLogsWorkspaceReturn {
   useLocalTime: WritableComputedRef<boolean>
 }
 
-export function useLogsWorkspace(): UseLogsWorkspaceReturn {
+export interface LogsConfirmation {
+  title: string
+  description: string
+  confirmLabel: string
+}
+
+export function useLogsWorkspace(
+  confirmAction: (details: LogsConfirmation) => Promise<boolean>,
+): UseLogsWorkspaceReturn {
   const {
     browserTimeZone: logBrowserTimeZone,
     formatTimestamp: formatLogTimestamp,
@@ -483,7 +492,7 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
   })
   function clearLogAnalyticsWorkspace() {
     logQuery.clear()
-    dns.clearActiveDataset()
+    dns.clearLogAnalysis()
   }
   const dnsDetailOpen = computed({
     get: () => dns.selectedEntry.value !== null,
@@ -507,6 +516,35 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
     resetRealTime: resetEventHub,
   })
   const modeTransitioning = modeState.transitioning
+  const hasLiveSession = computed(
+    () => connecting.value || receiver.status.value !== 'idle' || receiver.receivedCount.value > 0,
+  )
+  onBeforeRouteLeave(async (to) => {
+    if (managedMode.value && to.path === '/firewall-simulator') {
+      // The managed page stays mounted. Keep the stream and both views together.
+      closeDetail()
+      settingsOpen.value = false
+      return true
+    }
+    if (!managedMode.value && hasLiveSession.value) {
+      const confirmed = await confirmAction({
+        title: 'Leave the temporary Event Hub session?',
+        description:
+          'Leaving disconnects Event Hub and clears live logs, DNS results and saved records for this session.',
+        confirmLabel: 'Disconnect and leave',
+      })
+      if (!confirmed) {
+        return false
+      }
+    }
+    await modeState.leave()
+    return true
+  })
+  onScopeDispose(() => {
+    if (managedMode.value && receiver.status.value !== 'idle') {
+      void modeState.leave()
+    }
+  })
   const actionLabels: Record<string, string> = {
     allow: 'Allow',
     deny: 'Deny',
@@ -583,9 +621,6 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
   const activeRangeDirty = computed(() =>
     activeLens.value === 'dns-troubleshooting' ? dns.rangeDirty.value : logRangeDirty.value,
   )
-  const activeRangeError = computed(() =>
-    activeLens.value === 'dns-troubleshooting' ? dns.rangeError.value : logRangeError.value,
-  )
   const mobileAppliedRangeLabel = computed(() => {
     const range = dnsLensActive.value ? dns.appliedRange.value : logAppliedRange.value
     if (!range) {
@@ -603,7 +638,7 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
       activeRangeDirty.value ||
       (dnsLensActive.value ? dns.filtersDirty.value : logQuery.filtersDirty.value),
     status: activeQueryStatus.value,
-    rangeError: activeRangeError.value,
+    rangeError: logRangeError.value,
     pendingMessage: 'Changes not applied.',
     error: dnsLensActive.value ? dns.lastError.value : logQuery.lastError.value,
   }))
@@ -772,22 +807,6 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
     }
   }
 
-  function commitLogAnalysisInteraction(event: Event) {
-    if (!logAnalysisActive.value) {
-      return
-    }
-    const target = event.target
-    if (
-      !(target instanceof Element) ||
-      !target.closest(
-        'a, button, input, select, textarea, [role="button"], [role="checkbox"], [role="combobox"], [role="switch"], [role="textbox"]',
-      )
-    ) {
-      return
-    }
-    void modeState.commitLogAnalysis()
-  }
-
   function closeDetail() {
     detailOpen.value = false
     selectedLog.value = null
@@ -869,19 +888,40 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
     activeFilters.value[key] = toggleLogFilterValue(activeFilters.value[key], value)
   }
 
-  function clearActiveResults() {
-    if (activeLens.value === 'dns-troubleshooting') {
-      dns.clearActiveDataset()
+  async function clearActiveResults() {
+    if (dnsLensActive.value) {
+      if (
+        await confirmAction({
+          title: 'Clear all DNS results?',
+          description:
+            'This clears all DNS entries and unidentified transports, including results hidden by filters. Records in All logs stay available.',
+          confirmLabel: 'Clear DNS results',
+        })
+      ) {
+        dns.clearActiveDataset()
+      }
       return
     }
     if (logAnalysisActive.value) {
       logQuery.clear()
       return
     }
-    receiver.clear()
+    if (
+      await confirmAction({
+        title: 'Clear all live logs?',
+        description:
+          'This clears all live records, including those hidden by filters, and all live DNS results. The connection and filters stay unchanged.',
+        confirmLabel: 'Clear all live logs',
+      })
+    ) {
+      receiver.clear()
+    }
   }
 
-  async function runLogAnalysis() {
+  async function runActiveLogAnalysis() {
+    if (!logAnalysisActive.value || modeTransitioning.value) {
+      return
+    }
     if (!canRunLogAnalytics.value) {
       toast.add({
         title: temporaryLogAnalyticsRunRequirement(),
@@ -891,33 +931,45 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
       return
     }
     if (
-      logQuery.rangeError.value !== null ||
-      logQueryStatus.value === 'loading' ||
-      logQueryStatus.value === 'refreshing'
+      logRangeError.value !== null ||
+      activeQueryStatus.value === 'loading' ||
+      activeQueryStatus.value === 'refreshing'
     ) {
       return
     }
-    logToolbar.value?.runStarted()
-    await logQuery.run()
-  }
-
-  async function runDnsAnalysis() {
-    if (!canRunLogAnalytics.value) {
-      toast.add({
-        title: temporaryLogAnalyticsRunRequirement(),
-        color: 'error',
-        icon: 'i-lucide-circle-alert',
-      })
+    const queryDns = dnsLensActive.value
+    const validFilters = queryDns
+      ? isValidDnsFilters(dns.filters.value)
+      : isValidLogAnalyticsFilters(logFilters)
+    if (!validFilters) {
+      toast.add({ title: 'Shorten the query filters and try again.', color: 'error' })
       return
     }
-    await dns.run()
-  }
 
-  async function runActiveLogAnalysis() {
-    if (activeLens.value === 'dns-troubleshooting') {
-      await runDnsAnalysis()
+    if (hasLiveSession.value) {
+      const confirmed = await confirmAction({
+        title: 'End the live session and run this query?',
+        description: managedMode.value
+          ? 'Running the query disconnects Event Hub and clears live logs and DNS results.'
+          : 'Running the query disconnects Event Hub and clears live logs, DNS results and saved records for this temporary session.',
+        confirmLabel: 'End session and run',
+      })
+      if (!confirmed) {
+        return
+      }
+      if (!(await modeState.commitLogAnalysis())) {
+        toast.add({
+          title: modeState.lastError.value ?? 'Could not end the live session.',
+          color: 'error',
+        })
+        return
+      }
+    }
+    if (queryDns) {
+      await dns.run()
     } else {
-      await runLogAnalysis()
+      logToolbar.value?.runStarted()
+      await logQuery.run()
     }
   }
 
@@ -1023,7 +1075,6 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
     clearActiveResults,
     clearClosedDetail,
     clearingLogHistory,
-    commitLogAnalysisInteraction,
     connect,
     connectTemporaryLogAnalytics,
     connecting,
@@ -1077,7 +1128,6 @@ export function useLogsWorkspace(): UseLogsWorkspaceReturn {
     restoreDnsFocus,
     restoreSettingsFocus,
     runActiveLogAnalysis,
-    runLogAnalysis,
     selectLog,
     selectMode,
     selectedLog,
