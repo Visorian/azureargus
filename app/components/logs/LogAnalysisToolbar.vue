@@ -19,7 +19,6 @@ defineSlots<{
   query?: (props: { mobile: boolean }) => unknown
   actions?: () => unknown
   summary?: () => unknown
-  compactSummary?: () => unknown
 }>()
 const id = useId()
 const phone = useMediaQuery('(max-width: 640px)')
@@ -163,15 +162,13 @@ defineExpose({ openRange, focusRun })
       <UIcon :name="filtersOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" />
     </UButton>
     <div v-if="phone && !filtersOpen" class="connection-overview">
-      <slot name="compactSummary">
-        <p
-          v-for="(line, index) in appliedSummary"
-          :key="index"
-          :class="index === 0 ? 'font-mono' : 'text-muted'"
-        >
-          {{ line }}
-        </p>
-      </slot>
+      <p
+        v-for="(line, index) in appliedSummary"
+        :key="index"
+        :class="index === 0 ? 'font-mono' : 'text-muted'"
+      >
+        {{ line }}
+      </p>
     </div>
     <div
       v-show="!phone || filtersOpen"
