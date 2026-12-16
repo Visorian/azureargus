@@ -29,6 +29,9 @@ const {
   simulate: evaluate,
   downloadSnapshot,
 } = useFirewallSimulator()
+const selectedPolicy = computed(() =>
+  policyOptions.value.find(({ value }) => value === policyId.value),
+)
 const policyMenuOpen = ref(false)
 const protocolMenuOpen = ref(false)
 const applicationMenuOpen = ref(false)
@@ -209,9 +212,20 @@ async function hideImportOptions() {
                 v-model="policyId"
                 :items="policyOptions"
                 placeholder="Select a policy"
-                class="w-full"
+                class="w-full lg:h-auto!"
+                :ui="{
+                  value: 'text-left whitespace-normal wrap-anywhere',
+                  itemLabel: 'whitespace-normal wrap-anywhere',
+                }"
               />
             </UFormField>
+            <AppDisclosure
+              v-if="selectedPolicy"
+              title="Policy resource ID"
+              class="min-w-0 self-center"
+            >
+              <code class="text-xs wrap-anywhere">{{ selectedPolicy.value }}</code>
+            </AppDisclosure>
           </div>
           <form
             v-if="plan"
@@ -399,6 +413,13 @@ async function hideImportOptions() {
                 >
                   {{ resultPresentation.label }}
                 </h2>
+                <AppDisclosure
+                  v-if="selectedPolicy"
+                  :title="`Evaluated policy · ${selectedPolicy.label}`"
+                  class="wrap-anywhere"
+                >
+                  <code class="text-xs">{{ selectedPolicy.value }}</code>
+                </AppDisclosure>
                 <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
                   <span class="sr-only">Connection from</span>
                   <code>{{ traffic.sourceIp }}</code>
