@@ -615,6 +615,15 @@ jobs:
           url="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq .html_url)"
           printf 'url=%s\n' "$url" >>"$GITHUB_OUTPUT"
 
+      - name: Publish image SBOM
+        continue-on-error: true
+        uses: Visorian/bomscan/actions/image-sbom@d13bfb7a8d8a1be1aa6b3c71522720edddaf877d # v0.6.1
+        with:
+          build-sha: ${{ steps.resolve.outputs.sha }}
+          images: >-
+            [{"service": "azureargus", "reference": "ghcr.io/visorian/azureargus@${{ steps.publish.outputs.digest }}", "sbom": "generated"}]
+          retention-days: '90'
+
   template-pr:
     needs: publish
     runs-on: ubuntu-26.04
