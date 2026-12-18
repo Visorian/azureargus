@@ -1,0 +1,63 @@
+name: Publish image SBOM
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-sbom
+  cancel-in-progress: false
+
+jobs:
+  sbom:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Resolve latest published release image
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if ! release="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" 2>"$RUNNER_TEMP/release-err")"; then
+            if grep -q 'HTTP 404' "$RUNNER_TEMP/release-err"; then
+              echo 'found=false' >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/release-err" >&2
+            exit 1
+          fi
+
+          tag="$(jq -er '.tag_name' <<<"$release")"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            printf 'unexpected release tag: %s\n' "$tag" >&2
+            exit 1
+          }
+          version="${tag#v}"
+          sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq .sha)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || {
+            printf 'invalid release commit sha: %s\n' "$sha" >&2
+            exit 1
+          }
+          digest="$(docker buildx imagetools inspect "ghcr.io/visorian/azureargus:${version}" \
+            --format '{{json .Manifest.Digest}}' | jq -r '.')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+            printf 'invalid image digest: %s\n' "$digest" >&2
+            exit 1
+          }
+          printf 'found=true\nsha=%s\ndigest=%s\n' "$sha" "$digest" >>"$GITHUB_OUTPUT"
+
+      - name: Publish image SBOM
+        if: steps.resolve.outputs.found == 'true'
+        uses: Visorian/bomscan/actions/image-sbom@d13bfb7a8d8a1be1aa6b3c71522720edddaf877d # v0.6.1
+        with:
+          build-sha: ${{ steps.resolve.outputs.sha }}
+          images: >-
+            [{"service": "azureargus", "reference": "ghcr.io/visorian/azureargus@${{ steps.resolve.outputs.digest }}", "sbom": "generated"}]
+          retention-days: '90'
