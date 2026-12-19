@@ -1,8 +1,8 @@
 import type { ComputedRef, Ref, WritableComputedRef } from 'vue'
 
-export type LogTimeFormat = '12-hour' | '24-hour'
+type LogTimeFormat = '12-hour' | '24-hour'
 export type LogHourCycle = 'h12' | 'h23'
-export type LogTimeZoneMode = 'local' | 'utc'
+type LogTimeZoneMode = 'local' | 'utc'
 
 export const LOG_TIME_FORMAT_STORAGE_KEY = 'azure-argus:log-time-format'
 export const LOG_TIME_ZONE_STORAGE_KEY = 'azure-argus:log-time-zone'

@@ -1,4 +1,4 @@
-export const DEFAULT_LOG_BATCH_FLUSH_INTERVAL_MS = 100
+const DEFAULT_LOG_BATCH_FLUSH_INTERVAL_MS = 100
 
 interface LogBatcherOptions<T> {
   flushIntervalMs?: number

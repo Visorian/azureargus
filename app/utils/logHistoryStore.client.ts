@@ -80,7 +80,7 @@ async function requestToPromise<T>(request: IDBRequest<T>) {
   })
 }
 
-export async function openLogHistoryStore(): Promise<IDBDatabase | null> {
+async function openLogHistoryStore(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') {
     return null
   }

@@ -63,18 +63,18 @@ function hasQueryError(state: MobileQueryState): boolean {
   return state.error !== null && state.error !== ''
 }
 
-export interface LogTableColumn {
+interface LogTableColumn {
   key: FirewallLogSortKey
   label: string
 }
 
-export interface LogsEmptyState {
+interface LogsEmptyState {
   description: string
   settingsActionLabel?: string
   title: string
 }
 
-export type LogsLens = 'all-logs' | 'dns-troubleshooting'
+type LogsLens = 'all-logs' | 'dns-troubleshooting'
 
 export interface UseLogsWorkspaceReturn {
   actions: ComputedRef<string[]>

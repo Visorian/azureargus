@@ -1,6 +1,6 @@
 import type { FirewallLogRecord, FirewallLogSortDirection, FirewallLogSortKey } from './firewall'
 
-export interface LogAnalyticsFilters {
+interface LogAnalyticsFilters {
   search: string
   category: string[]
   action: string

@@ -32,7 +32,7 @@ export interface ManagedLogAnalyticsRuntimeConfig {
   logAnalytics: LogAnalyticsRuntimeConfig
 }
 
-export interface ManagedLogAnalyticsRouteDependencies {
+interface ManagedLogAnalyticsRouteDependencies {
   getRuntimeConfig: (event: H3Event) => ManagedLogAnalyticsRuntimeConfig
   /** Rejects when the request has no application login session. */
   requireSession: (event: H3Event) => Promise<unknown>

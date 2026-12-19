@@ -121,7 +121,7 @@ export function filterFirewallLogs(
   return matches
 }
 
-export function hasActiveLogFilters(filters: FirewallLogFilters): boolean {
+function hasActiveLogFilters(filters: FirewallLogFilters): boolean {
   const values: Record<keyof FirewallLogFilters, string | string[]> = filters
   return Object.values(values).some((value) =>
     Array.isArray(value) ? value.some((item) => item.trim().length > 0) : value.trim().length > 0,

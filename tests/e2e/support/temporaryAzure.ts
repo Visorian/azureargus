@@ -1,8 +1,8 @@
 import type { Page, Request } from '@playwright/test'
 
-export const temporaryAzureClientId = '11111111-1111-4111-8111-111111111111'
-export const temporaryAzureTenantId = '22222222-2222-4222-8222-222222222222'
-export const temporaryAzureSubscriptionId = '33333333-3333-4333-8333-333333333333'
+const temporaryAzureClientId = '11111111-1111-4111-8111-111111111111'
+const temporaryAzureTenantId = '22222222-2222-4222-8222-222222222222'
+const temporaryAzureSubscriptionId = '33333333-3333-4333-8333-333333333333'
 export const temporaryAzureWorkspaceId = '44444444-4444-4444-8444-444444444444'
 
 const managementToken = 'temporary-management-token'

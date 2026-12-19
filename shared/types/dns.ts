@@ -29,7 +29,7 @@ export type DnsTraceCompleteness = 'complete' | 'partial' | 'range-truncated' | 
 
 export type DnsCorrelationConfidence = 'explicit' | 'exact-derived' | 'likely' | 'uncorrelated'
 
-export type DnsSourceAvailability = 'available' | 'forbidden' | 'failed'
+type DnsSourceAvailability = 'available' | 'forbidden' | 'failed'
 
 export type DnsRawProjection = Record<string, boolean | number | string | null | undefined>
 
@@ -147,7 +147,7 @@ export interface DnsFilterOptions {
   sources: string[]
 }
 
-export type DnsSortKey = 'timestamp' | 'queryName' | 'duration' | 'observations'
+type DnsSortKey = 'timestamp' | 'queryName' | 'duration' | 'observations'
 
 export interface DnsSort {
   key: DnsSortKey

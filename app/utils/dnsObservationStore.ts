@@ -2,7 +2,7 @@ import type { DnsEntry, DnsObservation } from '#shared/types/dns'
 import type { FirewallLogRecord } from '#shared/types/firewall'
 import { createDnsEntries } from '#shared/utils/dns'
 
-export interface DnsObservationStoreSnapshot {
+interface DnsObservationStoreSnapshot {
   entries: DnsEntry[]
   transports: DnsObservation[]
   evictedEntryIds: string[]

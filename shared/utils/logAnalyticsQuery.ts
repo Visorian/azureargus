@@ -391,7 +391,7 @@ export function encodeKqlStringLiteral(value: string): string {
   return JSON.stringify(value)
 }
 
-export function getLogAnalyticsResultLimit(request: LogAnalyticsQueryRequest): number {
+function getLogAnalyticsResultLimit(request: LogAnalyticsQueryRequest): number {
   return request.limit
 }
 
