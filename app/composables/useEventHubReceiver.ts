@@ -29,7 +29,7 @@ const MAX_RECONNECT_ATTEMPTS = 5
 const RECONNECT_BASE_DELAY_MS = 1_000
 const RECONNECT_MAX_DELAY_MS = 8_000
 
-export interface ReceiverSubscription {
+interface ReceiverSubscription {
   close: () => Promise<void>
 }
 export interface EventHubLogEvent {
@@ -82,7 +82,7 @@ export interface NormalizedLogBatchSink {
   onRecords: (records: readonly FirewallLogRecord[]) => void
 }
 
-export type EventHubConnectionMode = 'manual' | 'managed'
+type EventHubConnectionMode = 'manual' | 'managed'
 
 interface PauseInterval {
   start: number

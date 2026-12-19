@@ -7,7 +7,7 @@ export const AZURE_FIREWALL_API_VERSION = '2026-03-01'
 const RESOURCE_ID_PATTERN =
   /^\/subscriptions\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/resourceGroups\/[^/?#%\\\s]+\/providers\/Microsoft\.Network\/(firewallPolicies|azureFirewalls|ipGroups)\/[^/?#%\\\s]+$/iu
 
-export class AzureFirewallReadError extends Error {
+class AzureFirewallReadError extends Error {
   readonly status: number
 
   constructor(message: string, status: number) {

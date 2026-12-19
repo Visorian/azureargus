@@ -1,4 +1,4 @@
-export const DEFAULT_CONSUMER_GROUP = '$Default'
+const DEFAULT_CONSUMER_GROUP = '$Default'
 export type EventHubLookbackMinutes = 1 | 3 | 5 | 10 | 15
 export const EVENT_HUB_LOOKBACK_OPTIONS = [
   { label: 'Last 1 minute', value: 1 },
@@ -7,9 +7,9 @@ export const EVENT_HUB_LOOKBACK_OPTIONS = [
   { label: 'Last 10 minutes', value: 10 },
   { label: 'Last 15 minutes', value: 15 },
 ] satisfies { label: string; value: EventHubLookbackMinutes }[]
-export const DEFAULT_LOOKBACK_MINUTES: EventHubLookbackMinutes = 15
+const DEFAULT_LOOKBACK_MINUTES: EventHubLookbackMinutes = 15
 export const DEFAULT_BUFFER_SIZE = 5_000
-export const RAW_BUFFER_MULTIPLIER = 10
+const RAW_BUFFER_MULTIPLIER = 10
 export const MAX_RAW_BUFFER_SIZE = 50_000
 
 export function getRawLogBufferSize(visibleLimit: number): number {

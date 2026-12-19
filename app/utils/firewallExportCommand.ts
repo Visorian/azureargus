@@ -3,7 +3,7 @@ const WILDCARDS = /[*?[\]]/u
 const SOURCE_REVISION = /^[a-f0-9]{40}$/iu
 const POWERSHELL_QUOTES = /['‘’‚‛]/gu
 
-export type FirewallExportEnvironment = 'bash-cli' | 'azure-powershell' | 'powershell-cli'
+type FirewallExportEnvironment = 'bash-cli' | 'azure-powershell' | 'powershell-cli'
 
 export interface FirewallExportCommandOptions {
   environment: FirewallExportEnvironment

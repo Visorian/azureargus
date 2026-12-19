@@ -15,14 +15,14 @@ export type ManagedEventHubReceivedEvent = Pick<
   Partial<Pick<ReceivedEventData, 'offset'>>
 
 // Generic over the event type so checkpoints accept exactly the events the client delivered.
-export interface ManagedEventHubPartitionContext<
+interface ManagedEventHubPartitionContext<
   TEvent extends ManagedEventHubReceivedEvent = ManagedEventHubReceivedEvent,
 > {
   partitionId: string
   updateCheckpoint: (event: TEvent) => Promise<void>
 }
 
-export interface ManagedEventHubSubscriptionHandlers<
+interface ManagedEventHubSubscriptionHandlers<
   TEvent extends ManagedEventHubReceivedEvent = ManagedEventHubReceivedEvent,
 > {
   processEvents: (
@@ -214,7 +214,7 @@ function createStartPosition(
   )
 }
 
-export function encodeManagedEventHubEnvelope(envelope: ManagedEventHubStreamEnvelope): Uint8Array {
+function encodeManagedEventHubEnvelope(envelope: ManagedEventHubStreamEnvelope): Uint8Array {
   return textEncoder.encode(`${JSON.stringify(envelope)}\n`)
 }
 

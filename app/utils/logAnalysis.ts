@@ -1,5 +1,3 @@
-import type { FirewallLogFilters, FirewallLogSortState } from '#shared/types/firewall'
-
 export const LOG_ANALYSIS_CATEGORIES = [
   'AZFWApplicationRule',
   'AZFWNatRule',
@@ -8,7 +6,7 @@ export const LOG_ANALYSIS_CATEGORIES = [
 
 export const LOG_ANALYSIS_ACTIONS = ['Allow', 'Deny', 'DNAT', 'SNAT'] as const
 export const LOG_ANALYSIS_PROTOCOLS = ['HTTP', 'HTTPS', 'ICMP', 'MSSQL', 'TCP', 'UDP'] as const
-export const LOG_ANALYSIS_MAX_RANGE_MS = 24 * 60 * 60 * 1000
+const LOG_ANALYSIS_MAX_RANGE_MS = 24 * 60 * 60 * 1000
 
 export type LogAnalysisRangePreset = '5' | '15' | '30' | '60' | 'custom'
 
@@ -87,30 +85,6 @@ export function parseLogAnalysisDateRange(range: LogAnalysisDateRange): LogAnaly
       to: to.toISOString(),
     },
   }
-}
-
-export function getLogAnalysisCriteriaKey(
-  filters: FirewallLogFilters,
-  sort: FirewallLogSortState,
-): string {
-  return [
-    filters.search,
-    filters.category
-      .map((value) => value.trim().toLowerCase())
-      .filter(Boolean)
-      .toSorted()
-      .join('\u001E'),
-    filters.action,
-    filters.protocol,
-    filters.source,
-    filters.sourcePort,
-    filters.destination,
-    filters.destinationPort,
-    sort.key,
-    sort.direction,
-  ]
-    .map((value) => value.trim().toLowerCase())
-    .join('\u001F')
 }
 
 const rangeDateFormatter = new Intl.DateTimeFormat('en-GB', {

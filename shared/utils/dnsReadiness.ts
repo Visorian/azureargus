@@ -1,7 +1,7 @@
 import type { DnsReadinessSourceKind, DnsSourceReadiness } from '../types/dns'
 import type { LogAnalyticsStorageKind } from '../types/logAnalytics'
 
-export type DnsReadinessSourceGroup = 'dns' | 'general'
+type DnsReadinessSourceGroup = 'dns' | 'general'
 
 export interface DnsReadinessSourceDefinition {
   source: DnsReadinessSourceKind

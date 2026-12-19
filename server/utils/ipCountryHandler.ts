@@ -9,7 +9,7 @@ import type { IpCountryLookupRequest, IpCountryLookupResponse } from '../../shar
 import { ipCountryLookup, IpCountryLookupUnavailableError } from './ipCountryLookup'
 import type { IpCountryLookup } from './ipCountryLookup'
 
-export interface IpCountryRuntimeConfig {
+interface IpCountryRuntimeConfig {
   ipCountry: {
     databasePath: string
   }

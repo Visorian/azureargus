@@ -3,7 +3,7 @@ import type { LogAnalyticsStorageKind } from '#shared/types/logAnalytics'
 import { DNS_READINESS_SOURCE_DEFINITIONS } from '#shared/utils/dnsReadiness'
 import type { DnsReadinessStatus } from '~/composables/useDnsSourceReadiness'
 
-export type ReadinessIndicatorState =
+type ReadinessIndicatorState =
   | 'available'
   | 'empty'
   | 'missing'
@@ -12,7 +12,7 @@ export type ReadinessIndicatorState =
   | 'checking'
   | 'unchecked'
 
-export interface ReadinessIndicator {
+interface ReadinessIndicator {
   storage: LogAnalyticsStorageKind
   label: string
   state: ReadinessIndicatorState
