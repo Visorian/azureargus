@@ -18,7 +18,7 @@ interface CandidateBucket {
   structured: Set<CorrelationCandidate>
 }
 
-export interface NetworkRuleCorrelationScheduler {
+interface NetworkRuleCorrelationScheduler {
   clearTimeout: (handle: ReturnType<typeof setTimeout>) => void
   setTimeout: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>
 }

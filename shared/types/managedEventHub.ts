@@ -2,7 +2,7 @@ import type { JsonObject } from '../utils/json'
 
 export const MANAGED_EVENT_HUB_LOOKBACK_MINUTES = [1, 3, 5, 10, 15] as const
 
-export type ManagedEventHubLookbackMinutes = (typeof MANAGED_EVENT_HUB_LOOKBACK_MINUTES)[number]
+type ManagedEventHubLookbackMinutes = (typeof MANAGED_EVENT_HUB_LOOKBACK_MINUTES)[number]
 
 export interface ManagedEventHubStreamRequest {
   consumerGroup: string
@@ -10,7 +10,7 @@ export interface ManagedEventHubStreamRequest {
   resumeFrom?: Record<string, number>
 }
 
-export interface ManagedEventHubEventEnvelope {
+interface ManagedEventHubEventEnvelope {
   type: 'events'
   events: {
     body: unknown
@@ -22,16 +22,16 @@ export interface ManagedEventHubEventEnvelope {
   }[]
 }
 
-export interface ManagedEventHubErrorEnvelope {
+interface ManagedEventHubErrorEnvelope {
   type: 'error'
   message: 'Event Hub receiver error' | 'Session expired'
 }
 
-export interface ManagedEventHubHeartbeatEnvelope {
+interface ManagedEventHubHeartbeatEnvelope {
   type: 'heartbeat'
 }
 
-export interface ManagedEventHubCaughtUpEnvelope {
+interface ManagedEventHubCaughtUpEnvelope {
   type: 'caught-up'
 }
 

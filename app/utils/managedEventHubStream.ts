@@ -1,7 +1,7 @@
 import type { ManagedEventHubStreamEnvelope } from '#shared/types/managedEventHub'
 import { isJsonObject } from '#shared/utils/json'
 
-export function parseManagedEventHubEnvelope(value: string): ManagedEventHubStreamEnvelope {
+function parseManagedEventHubEnvelope(value: string): ManagedEventHubStreamEnvelope {
   let parsed: unknown
   try {
     parsed = JSON.parse(value)

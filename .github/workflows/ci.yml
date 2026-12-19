@@ -51,6 +51,9 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Unused code
+        run: bun run check:unused
+
       - name: Unit tests
         run: bun run test:unit
 

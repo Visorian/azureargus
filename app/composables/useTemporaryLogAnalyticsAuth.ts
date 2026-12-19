@@ -46,7 +46,7 @@ export interface TemporaryLogAnalyticsAuthOptions {
   createClient?: CreateTemporaryAuthClient
 }
 
-export interface TemporaryAuthConnection {
+interface TemporaryAuthConnection {
   accessToken: string
   tenantId: string
   username: string
@@ -54,7 +54,7 @@ export interface TemporaryAuthConnection {
 
 type TemporaryAzureAccount = Pick<TemporaryAuthConnection, 'tenantId' | 'username'>
 
-export type TemporaryAuthStatus = 'idle' | 'connecting' | 'connected' | 'error'
+type TemporaryAuthStatus = 'idle' | 'connecting' | 'connected' | 'error'
 
 export interface TemporaryLogAnalyticsAuth {
   account: Readonly<Ref<TemporaryAzureAccount | null>>

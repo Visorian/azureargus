@@ -8,7 +8,7 @@ export interface IpCountryLookupRequest {
   ips: string[]
 }
 
-export interface IpCountryLookupResult {
+interface IpCountryLookupResult {
   ip: string
   countryCode: string | null
 }
