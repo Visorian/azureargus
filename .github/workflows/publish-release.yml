@@ -568,6 +568,8 @@ jobs:
       - name: Smoke test published image
         env:
           DIGEST: ${{ steps.publish.outputs.digest }}
+          EXPECTED_SHA: ${{ steps.resolve.outputs.sha }}
+          EXPECTED_VERSION: ${{ steps.resolve.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
@@ -575,8 +577,8 @@ jobs:
           image="ghcr.io/visorian/azureargus@${DIGEST}"
           revision="$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
           version="$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')"
-          [ "$revision" = '${{ steps.resolve.outputs.sha }}' ] &&
-            [ "$version" = '${{ steps.resolve.outputs.version }}' ] || exit 1
+          [ "$revision" = "$EXPECTED_SHA" ] &&
+            [ "$version" = "$EXPECTED_VERSION" ] || exit 1
           container="$(docker run --detach --publish 127.0.0.1::3000 "$image")"
           trap 'docker rm --force "$container" >/dev/null 2>&1 || true' EXIT
           port="$(docker port "$container" 3000/tcp | sed 's/.*://')"

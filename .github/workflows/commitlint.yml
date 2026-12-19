@@ -1,0 +1,20 @@
+name: Commitlint
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: commitlint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commitlint:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: visorian/public-workflows/.github/workflows/commitlint.yml@4994205084b01deec428ae7dfa78283c60f6cb33 # main
+    with:
+      scopes-file: .github/commit-scopes.json
