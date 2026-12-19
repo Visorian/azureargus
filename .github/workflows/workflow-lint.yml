@@ -1,0 +1,23 @@
+name: Workflow lint
+
+on:
+  pull_request:
+    paths:
+      - .github/**
+  push:
+    branches:
+      - main
+    paths:
+      - .github/**
+
+permissions: {}
+
+concurrency:
+  group: workflow-lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    permissions:
+      contents: read
+    uses: visorian/public-workflows/.github/workflows/workflow-lint.yml@4994205084b01deec428ae7dfa78283c60f6cb33 # main

@@ -176,7 +176,7 @@ jobs:
       packages: write
       pull-requests: read
       statuses: read
-    uses: ./.github/workflows/publish-release.yml
+    uses: $/.github/workflows/publish-release.yml
     with:
       sha: ${{ needs.candidate.outputs.sha }}
       tag: ${{ needs.candidate.outputs.tag }}
