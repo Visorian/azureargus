@@ -18,7 +18,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: visorian/public-workflows/.github/workflows/bun-security-fixes.yml@9bebf7cbf1022e7e7e75981e66b50787da4c02c3 # main
+    uses: visorian/public-workflows/.github/workflows/bun-security-fixes.yml@224b58be2ff0ccafa25a3a48308a03c3c25147e1 # main
     with:
       app-client-id: ${{ vars.DEPENDENCY_UPDATES_APP_CLIENT_ID }}
     secrets:

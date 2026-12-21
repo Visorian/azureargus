@@ -2,7 +2,7 @@ ARG BUN_VERSION=1.4.5
 
 FROM oven/bun:${BUN_VERSION} AS bun
 
-FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 
 WORKDIR /app
 
@@ -21,7 +21,7 @@ ENV VCS_REF=$VCS_REF
 RUN bun run geoip:update
 RUN bun run build
 
-FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS runtime
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS runtime
 
 WORKDIR /app
 
