@@ -1,3 +1,3 @@
 {
-  "scopes": ["frontend", "docs", "deps", "config", "ci", "release"]
+  "scopes": ["frontend", "docs", "deps", "config", "ci", "release", "main"]
 }
