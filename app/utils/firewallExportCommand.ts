@@ -18,18 +18,6 @@ export function firewallExportNameError(value: string): string | undefined {
   return WILDCARDS.test(value) ? 'Enter an exact name. Wildcards are not supported.' : undefined
 }
 
-export function firewallExportSelectionError(
-  options: FirewallExportCommandOptions,
-): string | undefined {
-  if (options.firewallName.trim() === '' && options.policyName.trim() === '') {
-    return 'Enter a firewall or policy name to generate the command.'
-  }
-  if (WILDCARDS.test(options.firewallName) || WILDCARDS.test(options.policyName)) {
-    return 'Enter exact firewall and policy names. Wildcards are not supported.'
-  }
-  return undefined
-}
-
 export function firewallExportSourceError(sourceRevision: string | undefined): string | undefined {
   if (sourceRevision === undefined || !SOURCE_REVISION.test(sourceRevision)) {
     return 'This build has no valid source revision. Deploy a build from a published Git commit to enable export commands.'
@@ -66,7 +54,9 @@ export function createFirewallExportCommand(
   if (
     sourceRevision === undefined ||
     firewallExportSourceError(sourceRevision) !== undefined ||
-    firewallExportSelectionError(options) !== undefined
+    (options.firewallName.trim() === '' && options.policyName.trim() === '') ||
+    firewallExportNameError(options.firewallName) !== undefined ||
+    firewallExportNameError(options.policyName) !== undefined
   ) {
     return ''
   }

@@ -3,7 +3,6 @@ import type { ComputedRef, Ref } from 'vue'
 import {
   createFirewallExportCommand,
   firewallExportNameError,
-  firewallExportSelectionError,
   firewallExportSourceError,
 } from '~/utils/firewallExportCommand'
 import type { FirewallExportCommandOptions } from '~/utils/firewallExportCommand'
@@ -31,20 +30,12 @@ export function useFirewallExportCommand(): FirewallExportCommandState {
   })
   const appConfig = useAppConfig()
   const command = computed(() => createFirewallExportCommand(options, appConfig.sourceRevision))
-  const commandError = computed(
-    () =>
-      firewallExportSourceError(appConfig.sourceRevision) ?? firewallExportSelectionError(options),
-  )
+  const instruction = computed(() => firewallExportSourceError(appConfig.sourceRevision))
 
   const nameErrors = computed(() => ({
     firewall: firewallExportNameError(options.firewallName),
     policy: firewallExportNameError(options.policyName),
   }))
-  const instruction = computed(() =>
-    nameErrors.value.firewall !== undefined || nameErrors.value.policy !== undefined
-      ? undefined
-      : commandError.value,
-  )
   const clipboard = useClipboardFeedback()
   const copied = ref(false)
   const copying = ref(false)

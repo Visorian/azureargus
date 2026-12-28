@@ -71,16 +71,21 @@ collection groups, and referenced IP groups. It uses the same browser Azure sign
 as delegated Log Analytics in temporary mode and requires read access to those resources. Managed
 deployments support file and text imports. Import and simulation work without signing in to Azure.
 
-For offline imports, choose **Get export command**. Enter a firewall name, a policy name, or both.
-Subscription and resource group are optional. Choose Azure CLI in Bash,
-Azure PowerShell, or Azure CLI in PowerShell, then run the three to five command lines together in
-your authenticated Azure Cloud Shell session. The commands download the Azure Argus export helper
+For offline imports, choose **Get export command** and enter the firewall name. The export follows
+the attached policy to the root. When you load the export, the simulator selects the attached
+policy automatically. Subscription and resource group are optional.
+
+Choose Azure CLI in Bash, Azure PowerShell, or Azure CLI in PowerShell. Run the three to five lines
+together in your authenticated Azure Cloud Shell session. They download the Azure Argus export helper
 from the same published Git revision as the application, then run the saved script. Choose a JSON
 file to upload or text to paste. For file output, download `firewall-configuration.json` from Cloud
 Shell and upload it here.
-A firewall exports its attached policy chain. Selecting a base policy also includes all child
-policies. The command includes referenced IP groups automatically and preserves an existing output
-file. Rename or remove it before running the export again.
+The command includes referenced IP groups automatically and preserves an existing output file.
+Rename or remove it before running the export again.
+
+Select **Export a policy by name** to export a policy directly or add one for comparison.
+Selecting a base policy also includes its child policies. When you specify both a firewall
+and a policy, choose which policy to evaluate after import.
 
 For manual imports, include the policies, their complete collection groups, and the IP groups.
 A policy export alone contains references rather than the rules. Separate JSON responses can be

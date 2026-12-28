@@ -41,12 +41,12 @@ scope=()
 
 get_resources() {
   local id
-  local ids=()
+  local resource_ids=()
   while IFS= read -r id; do
-    [[ -z "$id" ]] || ids+=("$id")
+    [[ -z "$id" ]] || resource_ids+=("$id")
   done <<< "$1"
-  if (( ${#ids[@]} )); then
-    az resource show --ids "${ids[@]}" --api-version 2026-03-01 -o json |
+  if (( ${#resource_ids[@]} )); then
+    az resource show --ids "${resource_ids[@]}" --api-version 2026-03-01 -o json |
       jq -c '[.] | flatten'
   else
     printf '[]'
@@ -54,6 +54,7 @@ get_resources() {
 }
 
 policies='[]'
+selected_policy=''
 if [[ -n "$policy" ]]; then
   ids=$(az resource list --resource-type Microsoft.Network/firewallPolicies \
     --name "$policy" "${scope[@]}" --query '[].id' -o tsv)
@@ -73,16 +74,37 @@ if [[ -n "$firewall" ]]; then
     printf 'Expected one policy-backed firewall. Check the name and resource group.\n' >&2
     exit 1
   fi
-  attached=$(get_resources "$(jq -r '.[].properties.firewallPolicy.id' <<< "$firewalls")")
+  attached_id=$(jq -r '.[0].properties.firewallPolicy.id' <<< "$firewalls")
+  attached=$(get_resources "$attached_id")
+  if [[ -z "$policy" ]]; then
+    selected_policy=$attached_id
+  fi
   policies=$(jq -cs 'add' <<< "$policies"$'\n'"$attached")
 fi
 
-parents=$(get_resources "$(jq -r '.[].properties.basePolicy.id // empty' <<< "$policies")")
-policies=$(jq -cs 'add | unique_by(.id | ascii_downcase)' <<< "$policies"$'\n'"$parents")
+policies=$(jq -c 'unique_by(.id | ascii_downcase)' <<< "$policies")
+while true; do
+  parent_ids=$(jq -r '
+    map(.id | ascii_downcase) as $known |
+    [.[].properties.basePolicy.id // empty] | unique_by(ascii_downcase)[] |
+    (ascii_downcase) as $id | select($known | index($id) == null)
+  ' <<< "$policies")
+  [[ -n "$parent_ids" ]] || break
+  parents=$(get_resources "$parent_ids")
+  if ! jq -e --arg ids "$parent_ids" '
+    (map(.id | ascii_downcase) | sort) == ($ids | ascii_downcase | split("\n") | sort)
+  ' <<< "$parents" >/dev/null; then
+    printf 'Could not load the referenced base policies.\n' >&2
+    exit 1
+  fi
+  policies=$(jq -cs 'add' <<< "$policies"$'\n'"$parents")
+done
 groups=$(get_resources "$(jq -r '.[].properties.ruleCollectionGroups[]?.id' <<< "$policies")")
 ips=$(get_resources "$(jq -r '.[].properties.ruleCollections[]?.rules[]? | .sourceIpGroups[]?, .destinationIpGroups[]?' <<< "$groups" | sort -fu)")
 result=$(printf '%s\n' "$policies" "$groups" "$ips" |
-  jq -cs '{resources: (add | unique_by(.id | ascii_downcase))}')
+  jq -cs --arg selected "$selected_policy" '
+    {resources: (add | unique_by(.id | ascii_downcase))} |
+    if $selected != "" then .selectedPolicyId = $selected else . end')
 if [[ -n "$output" ]]; then
   set -C
   printf '%s\n' "$result" > "$output"

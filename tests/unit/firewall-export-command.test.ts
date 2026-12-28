@@ -4,7 +4,9 @@ import { join } from 'node:path'
 
 import { createFirewallExportCommand } from '../../app/utils/firewallExportCommand'
 import type { FirewallExportCommandOptions } from '../../app/utils/firewallExportCommand'
+import type { FirewallExport } from '../../shared/types/firewallSimulator'
 import { parseFirewallSnapshot } from '../../shared/utils/firewallSimulator'
+import hierarchy from '../fixtures/firewall/azure-policy-hierarchy.sanitized.json'
 
 const environments = ['bash-cli', 'azure-powershell', 'powershell-cli'] as const
 const revision = '1111111111111111111111111111111111111111'
@@ -16,10 +18,6 @@ const options: FirewallExportCommandOptions = {
   policyName: 'base',
   output: 'text',
 }
-const fixturePath = new URL(
-  '../fixtures/firewall/azure-policy-hierarchy.sanitized.json',
-  import.meta.url,
-).pathname
 const scope =
   '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/firewall-fixture/providers/Microsoft.Network'
 const helperPath = new URL('../../public/cloud-shell/export-firewall.sh', import.meta.url).pathname
@@ -34,6 +32,26 @@ function cliBoundary() {
     encoding: 'utf8',
   }).trim()
   scratchPaths.push(directory)
+  const fixture: FirewallExport = { resources: [...hierarchy.resources] }
+  for (const name of ['workload', 'nested']) {
+    fixture.resources.push({
+      id: `${scope}/azureFirewalls/${name}-fw`,
+      name: `${name}-fw`,
+      type: 'Microsoft.Network/azureFirewalls',
+      properties: { firewallPolicy: { id: `${scope}/firewallPolicies/${name}` } },
+    })
+  }
+  fixture.resources.push({
+    id: `${scope}/firewallPolicies/nested`,
+    name: 'nested',
+    type: 'Microsoft.Network/firewallPolicies',
+    properties: {
+      basePolicy: { id: `${scope}/firewallPolicies/workload` },
+      ruleCollectionGroups: [],
+    },
+  })
+  const resourcesPath = join(directory, 'resources.json')
+  writeFileSync(resourcesPath, JSON.stringify(fixture))
   const executable = join(directory, 'az')
   writeFileSync(
     executable,
@@ -42,7 +60,6 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 const option = name => args[args.indexOf(name) + 1];
 const resources = JSON.parse(fs.readFileSync(process.env.EXPORT_FIXTURE, 'utf8')).resources;
-resources.push({ id: '${scope}/azureFirewalls/workload-fw', name: 'workload-fw', type: 'Microsoft.Network/azureFirewalls', properties: { firewallPolicy: { id: '${scope}/firewallPolicies/workload' } } });
 resources.push({ id: '${scope}/firewallPolicies/empty', name: 'empty', type: 'Microsoft.Network/firewallPolicies', properties: { ruleCollectionGroups: [], childPolicies: [] } });
 if (process.env.EXPORT_AMBIGUOUS) { const base=resources.find(resource => resource.name === 'base'); resources.push({ ...base, id: base.id.replace('/resourceGroups/firewall-fixture/', '/resourceGroups/other-group/') }); }
 if (process.env.EXPORT_LARGE_GROUP) { const group=resources.find(resource => resource.type.toLowerCase().endsWith('/rulecollectiongroups')); const collection=group.properties.ruleCollections[0]; const rule=collection.rules[0]; collection.rules=Array.from({length:1000},(_,index)=>({...rule,name:'large-export-rule-'+index})); }
@@ -81,7 +98,7 @@ fs.copyFileSync(process.env.EXPORT_HELPER, args[args.indexOf('-o') + 1]);
     env: {
       ...process.env,
       PATH: `${directory}:${process.env['PATH'] ?? ''}`,
-      EXPORT_FIXTURE: fixturePath,
+      EXPORT_FIXTURE: resourcesPath,
       EXPORT_HELPER: helperPath,
       EXPORT_POWERSHELL_HELPER: new URL(
         '../../public/cloud-shell/export-firewall.ps1',
@@ -178,6 +195,43 @@ it.each(environments)(
   },
 )
 
+it.each(environments)(
+  'selects the attached policy and follows its ancestors with only a firewall name in %s',
+  (environment) => {
+    const boundary = cliBoundary()
+    const command = buildCommand({
+      ...options,
+      environment,
+      firewallName: 'nested-fw',
+      policyName: '',
+    })
+    const exported =
+      environment === 'bash-cli'
+        ? spawnSync('bash', ['-c', command], {
+            cwd: boundary.directory,
+            env: boundary.env,
+            encoding: 'utf8',
+          })
+        : runPowerShell(boundary, command)
+    expect(exported.stderr).toBe('')
+    expect(exported.status).toBe(0)
+    const snapshot = parseFirewallSnapshot(exported.stdout)
+    expect(snapshot.selectedPolicyId).toBe(`${scope}/firewallPolicies/nested`)
+    expect(snapshot.policies.map((policy) => policy.name).toSorted()).toStrictEqual([
+      'base',
+      'nested',
+      'workload',
+    ])
+    expect(snapshot.policies.every((policy) => policy.groupsComplete)).toBe(true)
+    expect(snapshot.ipGroups.map((group) => group.name).toSorted()).toStrictEqual([
+      'clients',
+      'empty-clients',
+      'services',
+    ])
+  },
+  20_000,
+)
+
 it.each([
   {
     name: 'a base policy and all children',
@@ -195,6 +249,7 @@ it.each([
   },
   {
     name: 'a firewall policy chain',
+    selectedPolicyId: `${scope}/firewallPolicies/workload`,
     policyName: '',
     firewallName: 'workload-fw',
     policies: ['base', 'workload'],
@@ -229,6 +284,7 @@ it.each([
   expect(exported.stderr).toBe('')
   expect(exported.status).toBe(0)
   const snapshot = parseFirewallSnapshot(exported.stdout)
+  expect(snapshot.selectedPolicyId).toBe(scenario.selectedPolicyId)
   expect(snapshot.policies.map((policy) => policy.name).toSorted()).toStrictEqual(scenario.policies)
   expect(snapshot.policies.every((policy) => policy.groupsComplete)).toBe(true)
   expect(snapshot.ipGroups.map((group) => group.name).toSorted()).toStrictEqual(scenario.ipGroups)

@@ -13,6 +13,7 @@ const {
   copyCommand,
 } = useFirewallExportCommand()
 const open = ref(false)
+const specifyPolicy = ref(false)
 onDeactivated(() => {
   open.value = false
 })
@@ -35,7 +36,7 @@ function selectCommand() {
   <UModal
     v-model:open="open"
     title="Export Azure Firewall configuration"
-    description="Read-only export of policies, their ancestors, collection groups and IP groups."
+    description="A firewall name is enough. The read-only export includes its attached policy, all parent policies, rule collection groups and referenced IP groups."
   >
     <UButton icon="i-lucide-terminal" variant="outline" color="neutral" class="justify-center"
       >Get export command</UButton
@@ -43,69 +44,72 @@ function selectCommand() {
     <template #body>
       <div class="space-y-5">
         <p class="sr-only" role="status">{{ copyFeedback }}</p>
-        <UFormField name="export-environment" label="Cloud Shell environment">
-          <USelect
-            id="export-environment"
-            v-model="options.environment"
-            :items="[
-              { label: 'Azure CLI in Bash', value: 'bash-cli' },
-              { label: 'Azure PowerShell', value: 'azure-powershell' },
-              { label: 'Azure CLI in PowerShell', value: 'powershell-cli' },
-            ]"
-            class="w-full"
-          />
-        </UFormField>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <UFormField name="export-firewall" label="Firewall name" :error="nameErrors.firewall">
+            <UInput
+              id="export-firewall"
+              v-model="options.firewallName"
+              class="w-full min-w-0"
+              placeholder="e.g. hub-firewall"
+            />
+          </UFormField>
+          <UFormField name="export-environment" label="Cloud Shell environment">
+            <USelect
+              id="export-environment"
+              v-model="options.environment"
+              :items="[
+                { label: 'Azure CLI in Bash', value: 'bash-cli' },
+                { label: 'Azure PowerShell', value: 'azure-powershell' },
+                { label: 'Azure CLI in PowerShell', value: 'powershell-cli' },
+              ]"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            name="export-subscription"
+            label="Subscription"
+            help="Optional subscription name or ID."
+          >
+            <UInput
+              id="export-subscription"
+              v-model="options.subscription"
+              class="w-full min-w-0"
+              placeholder="Current subscription"
+            />
+          </UFormField>
+          <UFormField
+            name="export-resource-group"
+            label="Resource group"
+            help="Optional. Limits name lookup to this group."
+          >
+            <UInput
+              id="export-resource-group"
+              v-model="options.resourceGroup"
+              class="w-full min-w-0"
+              placeholder="All resource groups"
+            />
+          </UFormField>
+        </div>
         <div class="space-y-3">
-          <p class="text-sm text-muted">
-            Enter a firewall name, a policy name, or both. Subscription and resource group are
-            optional.
-          </p>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField
-              name="export-subscription"
-              label="Subscription"
-              help="Subscription name or ID."
-            >
-              <UInput
-                id="export-subscription"
-                v-model="options.subscription"
-                class="w-full min-w-0"
-                placeholder="Current subscription"
-              />
-            </UFormField>
-            <UFormField
-              name="export-resource-group"
-              label="Resource group"
-              help="Limits name lookup to this group."
-            >
-              <UInput
-                id="export-resource-group"
-                v-model="options.resourceGroup"
-                class="w-full min-w-0"
-                placeholder="All resource groups"
-              />
-            </UFormField>
-            <UFormField name="export-firewall" label="Firewall name" :error="nameErrors.firewall">
-              <UInput
-                id="export-firewall"
-                v-model="options.firewallName"
-                class="w-full min-w-0"
-                placeholder="e.g. hub-firewall"
-              />
-            </UFormField>
-            <UFormField name="export-policy" label="Policy name" :error="nameErrors.policy">
-              <UInput
-                id="export-policy"
-                v-model="options.policyName"
-                class="w-full min-w-0"
-                placeholder="e.g. workload-policy"
-              />
-            </UFormField>
-          </div>
-          <p class="text-xs text-muted">
-            A firewall includes its attached policy chain. A base policy also includes all child
-            policies.
-          </p>
+          <UCheckbox
+            v-model="specifyPolicy"
+            label="Export a policy by name"
+            @update:model-value="options.policyName = ''"
+          />
+          <UFormField
+            v-if="specifyPolicy"
+            name="export-policy"
+            label="Policy name"
+            help="Use a policy instead of a firewall or include an additional policy. A base policy includes its children."
+            :error="nameErrors.policy"
+          >
+            <UInput
+              id="export-policy"
+              v-model="options.policyName"
+              class="w-full min-w-0"
+              placeholder="e.g. workload-policy"
+            />
+          </UFormField>
         </div>
         <UFormField name="export-output" label="Output">
           <AppSegmentedControl

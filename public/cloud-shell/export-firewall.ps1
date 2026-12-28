@@ -78,13 +78,25 @@ try {
         $policies += @(Get-ExportResource $firewalls.properties.firewallPolicy.id)
     }
 
-    $policies = (@($policies) + @(Get-ExportResource $policies.properties.basePolicy.id)) |
-        Sort-Object -Property id -Unique
+    $policies = @($policies | Sort-Object -Property id -Unique)
+    while ($true) {
+        $parentIds = @($policies.properties.basePolicy.id | Where-Object { $_ -and $_ -notin $policies.id })
+        if (-not $parentIds.Count) { break }
+        $parents = @(Get-ExportResource $parentIds)
+        if ($parentIds | Where-Object { $_ -notin $parents.id }) {
+            throw 'Could not load the referenced base policies.'
+        }
+        $policies += $parents
+    }
     $groups = @(Get-ExportResource $policies.properties.ruleCollectionGroups.id)
     $ips = @(Get-ExportResource (@($groups.properties.ruleCollections.rules.sourceIpGroups) +
         @($groups.properties.ruleCollections.rules.destinationIpGroups)))
-    $result = @{ resources = @((@($policies) + @($groups) + @($ips)) |
-        Sort-Object -Property id -Unique) } | ConvertTo-Json -Depth 100
+    $snapshot = @{ resources = @((@($policies) + @($groups) + @($ips)) |
+        Sort-Object -Property id -Unique) }
+    if ($FirewallName -and -not $PolicyName) {
+        $snapshot.selectedPolicyId = $firewalls[0].properties.firewallPolicy.id
+    }
+    $result = $snapshot | ConvertTo-Json -Depth 100
 } finally {
     if ($originalContext) {
         Select-AzContext -Name $originalContext.Name -Scope Process | Out-Null
