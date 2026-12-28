@@ -1,5 +1,6 @@
 const control =
   'app-control rounded-md bg-default ring-accented text-default placeholder:text-dimmed'
+const selectContent = 'touch-fields z-60 rounded-md border border-default shadow-none ring-0'
 
 export default defineAppConfig({
   ui: {
@@ -37,11 +38,15 @@ export default defineAppConfig({
     textarea: { slots: { base: `${control} font-mono text-sm` }, defaultVariants: { size: 'lg' } },
     inputNumber: { slots: { base: control }, defaultVariants: { size: 'lg' } },
     select: {
-      slots: { base: control, content: 'touch-fields z-60 rounded-md shadow-none ring-default' },
+      slots: { base: control, content: selectContent },
       defaultVariants: { size: 'lg' },
     },
     selectMenu: {
-      slots: { base: control, content: 'touch-fields z-60 rounded-md shadow-none ring-default' },
+      slots: {
+        base: control,
+        content: selectContent,
+        input: 'select-search border-b-2 focus-within:border-primary',
+      },
       defaultVariants: { size: 'lg' },
     },
     formField: {

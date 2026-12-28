@@ -159,6 +159,22 @@ body {
   outline-offset: 2px;
 }
 
+button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visible,
+.touch-fields [role='option']:focus-visible {
+  outline-offset: -2px;
+}
+
+.touch-fields [role='option'] {
+  @apply rounded-md;
+}
+
+/* The search row shows focus on its divider. */
+.select-search input {
+  border: 0;
+  border-radius: 0;
+  outline: none !important;
+}
+
 .app-button,
 .app-control {
   min-height: 36px;
@@ -1056,8 +1072,11 @@ body {
   .filter-range-trigger,
   .filter-category-trigger,
   [role='dialog'],
-  [role='listbox'] {
+  [role='listbox']:not([data-slot='viewport']) {
     border: 1px solid ButtonText;
+  }
+  .select-search:focus-within {
+    border-color: Highlight;
   }
   .app-control {
     background: Field;
