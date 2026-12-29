@@ -4,9 +4,22 @@ import type {
   SimulatorIpGroup,
   SimulatorRule,
 } from '#shared/types/firewallSimulator'
+import { firewallResourceKey } from '#shared/utils/firewallSimulator'
 
 export function resourceName(id: string): string {
   return id.split('/').findLast((part) => part.length > 0) ?? id
+}
+export function verificationTone(
+  verification: string,
+  defaultTone: 'success' | 'warning' | 'error',
+): 'success' | 'warning' | 'error' {
+  if (verification === 'Pass') {
+    return 'success'
+  }
+  if (verification === 'Fail') {
+    return 'error'
+  }
+  return defaultTone
 }
 
 export function simulatorReason(reason: string, missingGroupIds: readonly string[]): string {
@@ -18,9 +31,15 @@ export function simulatorResultPresentation(result: FirewallSimulationResult | n
   label: string
 } {
   if (result?.verdict === 'Indeterminate') {
-    return { tone: 'warning', label: 'Indeterminate' } as const
+    return {
+      tone: 'warning',
+      label: result.cause === 'infrastructure' ? 'No configured rule matched' : 'Indeterminate',
+    } as const
   }
   if (result?.verdict === 'Deny') {
+    if (result.cause === 'unresolved-rule') {
+      return { tone: 'error', label: 'Deny' }
+    }
     const label = result.trace.some((entry) => entry.status === 'match')
       ? 'Deny by configured rules'
       : 'Deny (default)'
@@ -58,7 +77,7 @@ export const SIMULATOR_TRACE_LABELS = {
   skipped: 'Skipped',
 }
 
-export function simulatorDisplayValue(value: unknown): string {
+function simulatorDisplayValue(value: unknown): string {
   if (Array.isArray(value)) {
     return value.map((item: unknown) => simulatorDisplayValue(item)).join(', ')
   }
@@ -77,62 +96,76 @@ export function simulatorDisplayValue(value: unknown): string {
   return JSON.stringify(value)
 }
 
+export interface AddressPart {
+  label: string
+  values: string[]
+  groupId?: string
+  missing?: boolean
+}
+
 export function simulatorAddresses(
   rule: SimulatorRule,
   groupsById: ReadonlyMap<string, SimulatorIpGroup>,
   side: 'source' | 'destination',
-): string {
+): AddressPart[] {
   const fields = rule.properties
-  const parts: string[] = []
-  const direct = fields[`${side}Addresses`]
-  if (Array.isArray(direct) && direct.length > 0) {
-    parts.push(simulatorDisplayValue(direct))
+  const parts: AddressPart[] = []
+  function add(key: string, label: string) {
+    const values = fields[key]
+    if (Array.isArray(values) && values.length > 0) {
+      parts.push({ label, values: values.map((value) => simulatorDisplayValue(value)) })
+    }
   }
+  add(`${side}Addresses`, '')
   const groups = fields[`${side}IpGroups`]
   if (Array.isArray(groups)) {
     for (const id of groups) {
       if (typeof id !== 'string') {
         continue
       }
-      const group = groupsById.get(id.toLowerCase())
-      parts.push(
-        group
-          ? `IP group ${group.name}: ${
-              group.addresses.length > 0 ? group.addresses.join(', ') : 'empty, rule skipped'
-            }`
-          : `Unresolved IP group: ${resourceName(id)}`,
-      )
+      const group = groupsById.get(firewallResourceKey(id))
+      parts.push({
+        groupId: id,
+        label: group?.name ?? resourceName(id),
+        values: group?.addresses ?? [],
+        missing: !group,
+      })
     }
   }
   if (side === 'destination') {
-    for (const field of [
-      { key: 'destinationFqdns', label: 'Destination FQDNs' },
-      { key: 'targetFqdns', label: 'Target FQDNs' },
-      { key: 'targetUrls', label: 'Target URLs' },
-      { key: 'fqdnTags', label: 'FQDN tags' },
-      { key: 'webCategories', label: 'Web categories' },
-    ]) {
-      const values = fields[field.key]
-      if (Array.isArray(values) && values.length > 0) {
-        parts.push(`${field.label}: ${simulatorDisplayValue(values)}`)
-      }
-    }
+    add('destinationFqdns', 'Destination FQDNs')
+    add('targetFqdns', 'Target FQDNs')
+    add('targetUrls', 'Target URLs')
+    add('fqdnTags', 'FQDN tags')
+    add('webCategories', 'Web categories')
+  } else {
+    add('sourceKubeSelectorGroups', 'Kubernetes selectors')
   }
-  const locations = fields[`${side}GeoLocations`]
-  if (Array.isArray(locations) && locations.length > 0) {
-    parts.push(`Geolocations: ${simulatorDisplayValue(locations)}`)
+  add(`${side}GeoLocations`, 'Geolocations')
+  return parts
+}
+
+export function addressSummary(parts: AddressPart[]): string {
+  const first = parts[0]
+  if (!first) {
+    return '—'
   }
-  const selectors = fields['sourceKubeSelectorGroups']
-  if (side === 'source' && Array.isArray(selectors) && selectors.length > 0) {
-    parts.push(`Kubernetes selectors: ${simulatorDisplayValue(selectors)}`)
+  const { label, groupId, values, missing } = first
+  const count = values.length
+  const suffix = parts.length > 1 ? ` (+${parts.length - 1} more)` : ''
+  if (groupId !== undefined) {
+    const status = missing === true ? 'missing' : 'empty'
+    const size = count > 0 ? `${count} ${count === 1 ? 'address' : 'addresses'}` : status
+    return `${label} · ${size}${suffix}`
   }
-  return parts.join(' · ') || '—'
+  const preview = count > 2 ? `${values[0]} (+${count - 1} more)` : values.join(', ')
+  return `${label ? `${label}: ` : ''}${preview}${suffix}`
 }
 
 export function simulatorProtocols(rule: SimulatorRule): string {
   const application = rule.properties['protocols']
-  if (!Array.isArray(application)) {
-    return `${simulatorDisplayValue(rule.properties['ipProtocols'])} / ${simulatorDisplayValue(
+  if (rule.ruleType !== 'Application' || !Array.isArray(application)) {
+    return `${simulatorDisplayValue(rule.properties['ipProtocols'] ?? application)} / ${simulatorDisplayValue(
       rule.properties['destinationPorts'],
     )}`
   }

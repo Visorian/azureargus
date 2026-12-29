@@ -13,6 +13,7 @@ export interface FirewallJsonObject {
 
 export type SimulatorRuleType = 'DNAT' | 'Network' | 'Application'
 export type SimulatorAction = 'Allow' | 'Deny' | 'DNAT'
+export type SimulatorExpectation = SimulatorAction | 'Any'
 
 export interface SimulatorRule {
   name: string
@@ -100,8 +101,15 @@ export interface FirewallTrafficErrors {
 export interface SimulationTraceEntry {
   collectionId: string
   ruleName: string
+  ruleIndex: number
   status: 'match' | 'no-match' | 'unknown' | 'skipped'
   reason: string
+  checks?: {
+    field: 'Source' | 'Destination' | 'Protocol' | 'Port' | 'Application' | 'Host'
+    status: SimulationTraceEntry['status']
+    reason: string
+    condition?: string
+  }[]
 }
 
 export interface FirewallSimulationResult {
@@ -111,4 +119,7 @@ export interface FirewallSimulationResult {
   trace: SimulationTraceEntry[]
   warnings: string[]
   translation?: string
+  laterMatch?: Pick<SimulationTraceEntry, 'collectionId' | 'ruleName' | 'ruleIndex'> & {
+    unresolved?: { condition?: string; reason: string }
+  }
 }

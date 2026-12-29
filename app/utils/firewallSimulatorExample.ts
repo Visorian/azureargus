@@ -142,6 +142,14 @@ export const FIREWALL_SIMULATOR_EXAMPLE: FirewallExport = {
                 destinationPorts: ['443'],
                 ipProtocols: ['TCP'],
               },
+              {
+                name: 'redundant-client',
+                ruleType: 'NetworkRule',
+                sourceAddresses: ['10.20.0.10'],
+                destinationAddresses: ['10.30.0.4'],
+                destinationPorts: ['443'],
+                ipProtocols: ['TCP'],
+              },
             ],
           },
           {

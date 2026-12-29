@@ -1,152 +1,283 @@
-import type { ComputedRef, Ref } from 'vue'
+import type { Ref, ComputedRef } from 'vue'
 
 import type {
-  FirewallProcessingPlan,
   FirewallSimulationResult,
-  FirewallSnapshot,
   ProcessingCollection,
-  SimulatorIpGroup,
-  SimulatorRule,
   SimulationTraceEntry,
   SimulatorRuleType,
 } from '#shared/types/firewallSimulator'
-import { simulatorCollectionState } from '~/utils/simulatorPresentation'
+import { addressRange } from '#shared/utils/firewallSimulator'
+import { ruleContainsTarget } from '~/utils/simulatorInspection'
+import type { PolicyInspection } from '~/utils/simulatorInspection'
 
-interface ProcessingItem {
-  collection: ProcessingCollection
+type Rows = PolicyInspection['collections']
+interface PolicyGroup {
+  id: string
   ordinal: number
-  searchText: string
+  first: ProcessingCollection
+  rows: Rows
 }
-interface SimulatorProcessingState {
+
+function groupId(collection: ProcessingCollection) {
+  return `${collection.ruleType}:${collection.policyId}/ruleCollectionGroups/${collection.groupName}`
+}
+
+function policyGroups(rows: Rows) {
+  const groups: PolicyGroup[] = []
+  for (const row of rows) {
+    const { collection } = row
+    const id = groupId(collection)
+    const previous = groups.at(-1)
+    if (previous?.id === id) {
+      previous.rows.push(row)
+    } else {
+      groups.push({ id, ordinal: row.ordinal, first: collection, rows: [row] })
+    }
+  }
+  return groups
+}
+
+const termsPattern = /\s+/u
+interface SimulatorProcessing {
   afterCollectionsOpen: Ref<boolean>
   search: Ref<string>
-  openCollections: Ref<Set<string>>
-  normalizedSearch: ComputedRef<string>
-  collections: ComputedRef<ProcessingItem[]>
-  visibleCollections: ComputedRef<ProcessingItem[]>
-  sections: ComputedRef<{ type: SimulatorRuleType; total: number; items: ProcessingItem[] }[]>
-  traceByCollection: ComputedRef<Map<string, SimulationTraceEntry[]>>
-  ipGroupsById: ComputedRef<Map<string, SimulatorIpGroup>>
+  includeAny: Ref<boolean>
+  addressQuery: ComputedRef<boolean>
+  policy: Ref<string>
+  action: Ref<string>
+  view: Ref<string>
+  filtered: ComputedRef<boolean>
+  ruleCount: ComputedRef<number>
+  visibleCollections: ComputedRef<Rows>
+  sections: ComputedRef<{ type: SimulatorRuleType; count: number; groups: PolicyGroup[] }[]>
+  groupsExpanded: ComputedRef<boolean>
+  isGroupOpen: (id: string) => boolean
+  toggleGroup: (id: string) => void
+  toggleAllGroups: () => void
   decisionEntry: ComputedRef<SimulationTraceEntry | undefined>
-  descriptions: Record<SimulatorRuleType, string>
+  traceByCollection: ComputedRef<Map<string, SimulationTraceEntry[]>>
+  traceFor: (id: string, index: number) => SimulationTraceEntry | undefined
+  clearFilters: () => void
+  isOpen: (id: string) => boolean
   setCollectionOpen: (id: string, open: boolean) => void
-  collectionState: (id: string) => string
-  ruleTrace: (id: string, rule: SimulatorRule) => SimulationTraceEntry[]
 }
-
 export function useSimulatorProcessing(
-  getPlan: () => FirewallProcessingPlan,
-  getSnapshot: () => FirewallSnapshot,
+  getInspection: () => PolicyInspection,
   getResult: () => FirewallSimulationResult | null,
-): SimulatorProcessingState {
+): SimulatorProcessing {
   const afterCollectionsOpen = ref(false)
   const search = ref('')
+  const policy = ref('all')
+  const action = ref('all')
+  const view = ref('all')
   const openCollections = ref(new Set<string>())
   const types: SimulatorRuleType[] = ['DNAT', 'Network', 'Application']
-  const descriptions: Record<SimulatorRuleType, string> = {
-    DNAT: 'A match translates and allows the connection, then stops configured-rule processing.',
-    Network:
-      'Inherited policies first, then the selected policy. A match stops before application rules.',
-    Application:
-      'Outbound HTTP, HTTPS, and MSSQL traffic reaches this pass when no network rule matches.',
-  }
   const normalizedSearch = computed(() => search.value.trim().toLowerCase())
-  const collections = computed(() =>
-    getPlan().collections.map((collection, index) => ({
-      collection,
-      ordinal: index + 1,
-      searchText: [
-        collection.name,
-        collection.groupName,
-        collection.policyName,
-        ...collection.rules.map((rule) => rule.name),
-      ]
-        .join('\n')
-        .toLowerCase(),
-    })),
+  const terms = computed(() => normalizedSearch.value.split(termsPattern))
+  const addressQuery = computed(() =>
+    terms.value.some((term) => term.includes('.') && addressRange(term) !== undefined),
   )
-  const visibleCollections = computed(() =>
-    collections.value.filter((item) => item.searchText.includes(normalizedSearch.value)),
-  )
-  const sections = computed(() =>
-    types.map((type) => ({
-      type,
-      total: collections.value.filter((item) => item.collection.ruleType === type).length,
-      items: visibleCollections.value.filter((item) => item.collection.ruleType === type),
-    })),
+  const includeAny = ref(false)
+  const filtered = computed(() =>
+    Boolean(
+      normalizedSearch.value ||
+      policy.value !== 'all' ||
+      action.value !== 'all' ||
+      view.value !== 'all',
+    ),
   )
   const traceByCollection = computed(() => {
-    const entries = new Map<string, SimulationTraceEntry[]>()
+    const trace = new Map<string, SimulationTraceEntry[]>()
     for (const entry of getResult()?.trace ?? []) {
-      const collection = entries.get(entry.collectionId) ?? []
-      collection.push(entry)
-      entries.set(entry.collectionId, collection)
+      const entries = trace.get(entry.collectionId) ?? []
+      entries.push(entry)
+      trace.set(entry.collectionId, entries)
     }
-    return entries
-  })
-  const ipGroupsById = computed(
-    () => new Map(getSnapshot().ipGroups.map((group) => [group.id.toLowerCase(), group])),
-  )
-  const decisionEntry = computed(() => {
-    const result = getResult()
-    const trace = result?.trace ?? []
-    return (
-      (result?.verdict === 'Indeterminate'
-        ? trace.find((entry) => entry.status === 'unknown')
-        : undefined) ??
-      trace.find((entry) => entry.status === 'match') ??
-      trace.at(-1)
-    )
+    return trace
   })
 
-  watch(
-    () => getPlan(),
-    () => {
-      search.value = ''
-      openCollections.value = new Set()
-      afterCollectionsOpen.value = false
-    },
+  function traceFor(id: string, index: number) {
+    return traceByCollection.value.get(id)?.[index]
+  }
+  const visibleCollections = computed(() => {
+    return getInspection().collections.flatMap((item) => {
+      const { collection } = item
+      if (
+        (policy.value !== 'all' && policy.value !== collection.policyId) ||
+        (action.value !== 'all' && action.value !== collection.action)
+      ) {
+        return []
+      }
+      const rules = item.rules.filter((detail) => {
+        if (
+          !terms.value.every(
+            (term) =>
+              item.searchText.includes(term) ||
+              detail.searchText.includes(term) ||
+              ruleContainsTarget(detail, term, includeAny.value),
+          )
+        ) {
+          return false
+        }
+        const current = view.value
+        if (current === 'all') {
+          return true
+        }
+        if (current === 'review') {
+          return detail.priority
+        }
+        if (current === 'limited') {
+          return Boolean(detail.limit)
+        }
+        if (current.startsWith('issue:')) {
+          return detail.issues.some((issue) => issue.title === current.slice(6))
+        }
+        const entry = traceFor(collection.id, detail.ruleIndex)
+        if (current === 'reached') {
+          return Boolean(entry)
+        }
+        if (current === 'unreached') {
+          return !entry
+        }
+        return entry?.status === current
+      })
+      return rules.length > 0 || !filtered.value ? [{ ...item, rules }] : []
+    })
+  })
+  const sections = computed(() =>
+    types.flatMap((type) => {
+      const rows = visibleCollections.value.filter((item) => item.collection.ruleType === type)
+      return rows.length > 0 ? [{ type, count: rows.length, groups: policyGroups(rows) }] : []
+    }),
   )
+  const collapsedGroups = ref(new Set<string>())
+  const collapsedMatches = ref(new Set<string>())
+  const hiddenGroups = computed(() =>
+    filtered.value ? collapsedMatches.value : collapsedGroups.value,
+  )
+  const groupsExpanded = computed(() => hiddenGroups.value.size === 0)
+
+  function isGroupOpen(id: string) {
+    return !hiddenGroups.value.has(id)
+  }
+  function toggleGroup(id: string) {
+    if (!hiddenGroups.value.delete(id)) {
+      hiddenGroups.value.add(id)
+    }
+  }
+  function toggleAllGroups() {
+    if (!groupsExpanded.value) {
+      hiddenGroups.value.clear()
+      return
+    }
+    for (const section of sections.value) {
+      for (const group of section.groups) {
+        hiddenGroups.value.add(group.id)
+      }
+    }
+  }
+  function revealGroup(collectionId: string) {
+    const row = getInspection().byId.get(collectionId)
+    if (row) {
+      hiddenGroups.value.delete(groupId(row.collection))
+    }
+  }
+  const decisionEntry = computed(() =>
+    getResult()?.trace.find((entry) => entry.status === 'unknown' || entry.status === 'match'),
+  )
+  const ruleCount = computed(() =>
+    visibleCollections.value.reduce((sum, row) => sum + row.rules.length, 0),
+  )
+  const compactMatches = computed(() => filtered.value && ruleCount.value > 15)
+  const collapsed = ref(new Set<string>())
+
+  function setCollectionOpen(id: string, open: boolean) {
+    if (open) {
+      revealGroup(id)
+    }
+    if (isOpen(id) === open) {
+      return
+    }
+    if (open) {
+      openCollections.value.add(id)
+      collapsed.value.delete(id)
+    } else {
+      openCollections.value.delete(id)
+      collapsed.value.add(id)
+    }
+  }
+  function isOpen(id: string) {
+    if (collapsed.value.has(id)) {
+      return false
+    }
+    if (filtered.value && !compactMatches.value) {
+      return true
+    }
+    return (
+      openCollections.value.has(id) || (!filtered.value && decisionEntry.value?.collectionId === id)
+    )
+  }
+  function clearFilters() {
+    search.value = ''
+    includeAny.value = false
+    policy.value = 'all'
+    action.value = 'all'
+    view.value = 'all'
+  }
+  watch([normalizedSearch, policy, action, view, includeAny], () => {
+    collapsedMatches.value.clear()
+    collapsed.value.clear()
+    openCollections.value.clear()
+  })
+  watch(getInspection, () => {
+    collapsedGroups.value.clear()
+    collapsedMatches.value.clear()
+    clearFilters()
+    collapsed.value.clear()
+    openCollections.value.clear()
+    afterCollectionsOpen.value = false
+  })
   watch(
-    () => getResult(),
-    (result) => {
-      openCollections.value = new Set(
-        (result?.trace ?? [])
-          .filter((entry) => entry.status === 'match' || entry.status === 'unknown')
-          .map((entry) => entry.collectionId),
-      )
+    getResult,
+    () => {
+      if (
+        view.value !== 'all' &&
+        view.value !== 'review' &&
+        view.value !== 'limited' &&
+        !view.value.startsWith('issue:')
+      ) {
+        view.value = 'all'
+      }
+      if (decisionEntry.value) {
+        revealGroup(decisionEntry.value.collectionId)
+      }
+      openCollections.value.clear()
+      collapsed.value.clear()
       afterCollectionsOpen.value = false
     },
     { immediate: true },
   )
-
-  function collectionState(id: string): string {
-    return simulatorCollectionState(traceByCollection.value.get(id))
-  }
-  function ruleTrace(id: string, rule: SimulatorRule): SimulationTraceEntry[] {
-    return traceByCollection.value.get(id)?.filter((entry) => entry.ruleName === rule.name) ?? []
-  }
-  function setCollectionOpen(id: string, open: boolean) {
-    if (open) {
-      openCollections.value.add(id)
-    } else {
-      openCollections.value.delete(id)
-    }
-  }
   return {
     afterCollectionsOpen,
     search,
-    openCollections,
-    normalizedSearch,
-    collections,
+    includeAny,
+    addressQuery,
+    policy,
+    action,
+    view,
+    filtered,
+    ruleCount,
     visibleCollections,
     sections,
-    traceByCollection,
-    ipGroupsById,
+    groupsExpanded,
+    isGroupOpen,
+    toggleGroup,
+    toggleAllGroups,
     decisionEntry,
-    descriptions,
+    traceByCollection,
+    traceFor,
+    clearFilters,
+    isOpen,
     setCollectionOpen,
-    collectionState,
-    ruleTrace,
   }
 }

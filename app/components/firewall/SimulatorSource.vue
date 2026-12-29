@@ -35,6 +35,13 @@ async function loadText() {
   }
 }
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
+const dragging = ref(false)
+async function dropFiles(event: DragEvent) {
+  dragging.value = false
+  if (!loading.value && event.dataTransfer?.files.length) {
+    await importFiles([...event.dataTransfer.files])
+  }
+}
 const uploadButton = useTemplateRef<{ $el: HTMLButtonElement }>('uploadButton')
 const readButton = useTemplateRef<{ $el: HTMLButtonElement }>('readButton')
 const connectButton = useTemplateRef<{ $el: HTMLButtonElement }>('connectButton')
@@ -73,18 +80,24 @@ defineExpose({ focusImport })
 
 <template>
   <div class="touch-fields min-w-0 space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-3">
       <AppSegmentedControl v-model="mode" :items="inputModes" label="Configuration input" />
-      <UButton variant="ghost" color="neutral" icon="i-lucide-flask-conical" @click="loadExample"
+      <UButton variant="outline" color="neutral" icon="i-lucide-flask-conical" @click="loadExample"
         >Use example</UButton
       >
     </div>
-    <div v-if="mode === 'import'" class="min-w-0 space-y-4">
-      <div class="space-y-3">
-        <p class="max-w-3xl text-sm text-muted">
-          Upload a configuration snapshot, or get a command to export one from Azure Cloud Shell.
-        </p>
-        <div class="grid gap-2 sm:flex sm:flex-wrap">
+    <div v-if="mode === 'import'" class="grid min-w-0 gap-5 md:grid-cols-2">
+      <div class="min-w-0 space-y-3">
+        <div
+          class="flex min-h-44 flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-center"
+          :class="dragging ? 'border-primary bg-primary/10' : 'border-accented bg-muted'"
+          @dragover.prevent="dragging = true"
+          @dragleave="dragging = false"
+          @drop.prevent="dropFiles"
+        >
+          <UIcon name="i-lucide-files" class="size-7 text-muted" />
+          <p class="font-medium">Drop configuration files here</p>
+          <p class="mb-1 text-xs text-muted">JSON, JSONL or text · Cleared on reload</p>
           <UButton
             ref="uploadButton"
             :icon="loading ? 'i-lucide-loader-circle' : 'i-lucide-upload'"
@@ -97,7 +110,6 @@ defineExpose({ focusImport })
             @click="!loading && fileInput?.click()"
             >Upload JSON files</UButton
           >
-          <FirewallExportCommandModal />
           <input
             ref="fileInput"
             type="file"
@@ -114,26 +126,31 @@ defineExpose({ focusImport })
           tone="error"
           title="Could not read configuration files"
           :description="uploadError"
-        />
-        <p class="max-w-3xl text-xs text-muted">
-          JSON, JSONL or text files. Select several files together to include policies, collection
-          groups and IP groups.
-        </p>
+          class="wrap-anywhere"
+        >
+          <span v-if="hasConfiguration">The previous configuration is still active.</span>
+        </AppNotice>
+        <div class="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <FirewallExportCommandModal />
+        </div>
       </div>
-      <div class="space-y-3 border-t border-default pt-4">
+      <div class="min-w-0 space-y-3">
         <UFormField
           label="Configuration text"
           name="firewall-configuration"
-          help="You can also paste the complete export output here."
-          :error="pasteError || undefined"
+          :error="
+            pasteError && hasConfiguration
+              ? `${pasteError} The previous configuration is still active.`
+              : pasteError || undefined
+          "
         >
           <UTextarea
             id="firewall-configuration"
             ref="configurationInput"
             v-model="text"
             class="simulator-identifiers w-full min-w-0"
-            :rows="4"
-            placeholder="Paste Azure CLI or REST JSON"
+            :rows="6"
+            placeholder="Paste the JSON from Cloud Shell or an Azure REST response"
             :spellcheck="false"
             :disabled="loading"
           />
@@ -146,7 +163,7 @@ defineExpose({ focusImport })
           >Load configuration</UButton
         >
       </div>
-      <AppDisclosure title="What should the export contain?">
+      <AppDisclosure title="What should the export contain?" class="md:col-span-2">
         <p class="mt-1 max-w-3xl">
           Include each policy, its rule collection groups, and the referenced IP groups. A policy
           response alone contains references, not the rules. Include the base policy and each child
@@ -157,8 +174,7 @@ defineExpose({ focusImport })
     </div>
     <div v-else class="min-w-0 space-y-4">
       <p class="max-w-3xl text-sm text-muted">
-        Read a snapshot of your policies, ancestors, rule collections and IP groups. Azure resources
-        are not changed.
+        Read-only · Includes parent policies, rule collections and IP groups
       </p>
       <div v-if="liveAvailable" class="flex flex-wrap items-center gap-3">
         <UButton
@@ -180,9 +196,6 @@ defineExpose({ focusImport })
       </div>
       <div v-if="!liveAvailable" class="space-y-3 rounded-md border border-default p-4">
         <p class="font-medium">Azure browser sign-in is not configured for this deployment.</p>
-        <p class="max-w-3xl text-sm text-muted">
-          Use your signed-in Azure CLI to export the same configuration, then upload or paste it.
-        </p>
         <div class="grid gap-2 sm:flex sm:flex-wrap">
           <FirewallExportCommandModal />
           <UButton color="neutral" variant="ghost" @click="focusImport"
@@ -202,7 +215,7 @@ defineExpose({ focusImport })
         <UFormField
           label="Policy or firewall resource IDs"
           name="firewall-resource-ids"
-          help="One full resource ID per line. Add several child policies to compare them; ancestors are included automatically."
+          help="One resource ID per line"
         >
           <UTextarea
             id="firewall-resource-ids"
@@ -233,8 +246,7 @@ defineExpose({ focusImport })
           Reading policies, rule collections and IP groups…
         </p>
         <p class="max-w-3xl text-xs text-muted">
-          Connect to Azure with an account that can read every selected policy, its ancestors, and
-          the referenced IP groups, including those in other subscriptions.
+          Read access required across all referenced subscriptions.
         </p>
       </template>
     </div>

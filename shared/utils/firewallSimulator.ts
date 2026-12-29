@@ -9,6 +9,7 @@ import type {
   ProcessingCollection,
   SimulationTraceEntry,
   SimulatorAction,
+  SimulatorExpectation,
   SimulatorIpGroup,
   SimulatorPolicy,
   SimulatorRule,
@@ -50,6 +51,8 @@ interface ImportedSnapshot {
 interface MatchResult {
   status: 'match' | 'no-match' | 'unknown' | 'skipped'
   reason: string
+  condition?: string
+  checks?: SimulationTraceEntry['checks']
 }
 
 function jsonValue(value: unknown): value is FirewallJsonValue {
@@ -129,6 +132,8 @@ function priority(value: unknown, label: string): number {
 function key(value: string): string {
   return value.toLowerCase().replace(TRAILING_SLASH, '')
 }
+
+export { key as firewallResourceKey }
 
 function lastName(value: string): string {
   return value.slice(value.lastIndexOf('/') + 1)
@@ -274,7 +279,7 @@ function hasTranslationTarget(value: unknown): boolean {
     : value !== undefined && value !== null
 }
 
-function translatedEndpoint(fields: FirewallJsonObject, name: string): string {
+export function translatedEndpoint(fields: FirewallJsonObject, name: string): string {
   const address = fields['translatedAddress']
   const fqdn = fields['translatedFqdn']
   const hasAddress = hasTranslationTarget(address)
@@ -473,14 +478,17 @@ function normalizeGroup(
   const fields = properties(resource)
   const { name } = collectionGroupIdentity(policy, resource)
   const collections: SimulatorRuleCollection[] = []
-  const priorities = new Set<number>()
+  const priorities = new Map<number, string>()
   for (const value of array(fields['ruleCollections'], `${name} ruleCollections`)) {
     const collection = normalizeCollection(value)
     if (collection) {
-      if (priorities.has(collection.priority)) {
-        throw new Error(`Group ${name} has duplicate collection priority ${collection.priority}.`)
+      const previous = priorities.get(collection.priority)
+      if (previous !== undefined) {
+        throw new Error(
+          `Group ${name} has duplicate collection priority ${collection.priority} for ${previous} and ${collection.name}.`,
+        )
       }
-      priorities.add(collection.priority)
+      priorities.set(collection.priority, collection.name)
       collections.push(collection)
     }
   }
@@ -650,7 +658,7 @@ export function normalizeFirewallSnapshot(value: unknown): FirewallSnapshot {
   }
 }
 
-export function parseFirewallSnapshot(input: string): FirewallSnapshot {
+export function parseFirewallDocuments(input: string): unknown[] {
   const source = input.trim().replace(BOM, '')
   if (!source) {
     throw new Error('Paste or upload Azure resource JSON first.')
@@ -702,7 +710,11 @@ export function parseFirewallSnapshot(input: string): FirewallSnapshot {
       'Incomplete JSON. Include the complete policy, rule collection group, and IP group objects.',
     )
   }
-  return normalizeFirewallSnapshot(documents)
+  return documents
+}
+
+export function parseFirewallSnapshot(input: string): FirewallSnapshot {
+  return normalizeFirewallSnapshot(parseFirewallDocuments(input))
 }
 
 export function buildFirewallProcessingPlan(
@@ -808,17 +820,15 @@ function ipv4(value: string): number | undefined {
   return parts.reduce((address, part) => address * 256 + Number(part), 0)
 }
 
-function addressMatches(pattern: string, address: string): boolean | undefined {
+export type FirewallRange = readonly [number, number]
+
+export function addressRange(pattern: string): FirewallRange | undefined {
   if (pattern === '*') {
-    return true
+    return [0, 2 ** 32 - 1]
   }
-  const target = ipv4(address)
   const direct = ipv4(pattern)
-  if (target === undefined) {
-    return undefined
-  }
   if (direct !== undefined) {
-    return target === direct
+    return [direct, direct]
   }
   const slash = pattern.indexOf('/')
   if (slash !== -1) {
@@ -829,17 +839,22 @@ function addressMatches(pattern: string, address: string): boolean | undefined {
       return undefined
     }
     const size = 2 ** (32 - prefix)
-    return Math.floor(target / size) === Math.floor(network / size)
+    const first = Math.floor(network / size) * size
+    return [first, first + size - 1]
   }
   const dash = pattern.indexOf('-')
   if (dash !== -1) {
     const first = ipv4(pattern.slice(0, dash))
     const last = ipv4(pattern.slice(dash + 1))
-    return first === undefined || last === undefined || first > last
-      ? undefined
-      : target >= first && target <= last
+    return first === undefined || last === undefined || first > last ? undefined : [first, last]
   }
   return undefined
+}
+
+export function addressMatches(pattern: string, address: string): boolean | undefined {
+  const target = ipv4(address)
+  const range = addressRange(pattern)
+  return target === undefined || !range ? undefined : target >= range[0] && target <= range[1]
 }
 
 function anyMatch(values: (boolean | undefined)[]): boolean | undefined {
@@ -849,12 +864,100 @@ function anyMatch(values: (boolean | undefined)[]): boolean | undefined {
   return values.includes(undefined) ? undefined : false
 }
 
+// These public Azure service tags exclude RFC 1918 ranges. Other tags can include private networks.
+export const PUBLIC_SERVICE_TAG = /^(?:azurecloud|azuremonitor|storage|sql)(?:\.[a-z][a-z0-9]*)?$/iu
+export const SERVICE_TAG_NAME = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)?$/iu
+export const privateNetworks = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
+
+// A dotted tag can also identify a service role, such as AzureFrontDoor.Backend.
+// https://learn.microsoft.com/en-us/azure/virtual-network/service-tags-overview#available-service-tags
+const regionalServices = new Set([
+  'agentfabric',
+  'apimanagement',
+  'appservice',
+  'azurecloud',
+  'azureconnectors',
+  'azurecontainerregistry',
+  'azurecosmosdb',
+  'azuredevops',
+  'azureiothub',
+  'azurekeyvault',
+  'azurewebpubsub',
+  'batchnodemanagement',
+  'datafactory',
+  'dynamics365formarketingemail',
+  'eventhub',
+  'hdinsight',
+  'm365managementactivityapi',
+  'm365managementactivityapiwebhook',
+  'powerbi',
+  'powerplatforminfra',
+  'powerplatformplex',
+  'servicebus',
+  'sql',
+  'storage',
+  'storagemover',
+  'systemserviceazurespringappsresourceprovider',
+])
+
+export function globalServiceTag(target: string): string {
+  const prefix = 'serviceTag:'
+  const dot = target.indexOf('.')
+  if (
+    target.startsWith(prefix) &&
+    dot > 0 &&
+    regionalServices.has(target.slice(prefix.length, dot))
+  ) {
+    return target.slice(0, dot)
+  }
+  return target
+}
+
+// Target names identify the same predicate within a snapshot, even without the live membership list.
+export function namedRuleTargets(rule: SimulatorRule): string[] {
+  const values = (field: string) => strings(rule.properties[field], field)
+  const addresses = values('destinationAddresses')
+  if (values('destinationIpGroups').length > 0 || values('destinationGeoLocations').length > 0) {
+    return []
+  }
+  if (rule.ruleType === 'Application') {
+    if (
+      addresses.length > 0 ||
+      values('targetFqdns').some((host) => fqdnMatches(host, 'test.example') === undefined)
+    ) {
+      return []
+    }
+    return [
+      ...values('fqdnTags').map((tag) => `fqdnTag:${tag.toLowerCase()}`),
+      ...values('webCategories').map((category) => `category:${category.toLowerCase()}`),
+      ...values('targetUrls').map((url) => `url:${url}`),
+    ]
+  }
+  const tags = addresses.filter((address) => addressRange(address) === undefined)
+  if (tags.some((tag) => !SERVICE_TAG_NAME.test(tag))) {
+    return []
+  }
+  return [
+    ...tags.map((tag) => `serviceTag:${tag.toLowerCase()}`),
+    ...values('destinationFqdns').map(
+      (host) => `dns:${host.toLowerCase().replace(TRAILING_DOT, '')}`,
+    ),
+  ]
+}
+
+type AddressSide = 'source' | 'destination'
+
+interface AddressField {
+  ranges: FirewallRange[]
+  unresolved: string[]
+}
+
 function addressField(
   rule: SimulatorRule,
-  field: 'source' | 'destination',
-  address: string,
+  field: AddressSide,
   ipGroups: SimulatorIpGroup[],
-): MatchResult {
+  parse: typeof addressRange = addressRange,
+): MatchResult | AddressField {
   const patterns = strings(rule.properties[`${field}Addresses`], field)
   const groupIds = strings(rule.properties[`${field}IpGroups`], field)
   const missingGroups: string[] = []
@@ -889,11 +992,61 @@ function addressField(
   if (strings(rule.properties[`${field}GeoLocations`], `${field}GeoLocations`).length > 0) {
     return { status: 'unknown', reason: `Geolocation data is not available for ${field} matching.` }
   }
-  const match = anyMatch(patterns.map((pattern) => addressMatches(pattern, address)))
-  if (match === undefined) {
+  const ranges: FirewallRange[] = []
+  const unresolved: string[] = []
+  for (const pattern of patterns) {
+    const range = parse(pattern)
+    if (range) {
+      ranges.push(range)
+    } else {
+      unresolved.push(pattern)
+    }
+  }
+  return { ranges, unresolved }
+}
+
+function addressMatch(
+  scope: AddressField | MatchResult,
+  field: AddressSide,
+  address: string,
+): MatchResult {
+  if ('status' in scope) {
+    return scope
+  }
+  const target = ipv4(address)
+  const match =
+    target !== undefined && scope.ranges.some(([low, high]) => target >= low && target <= high)
+  const excludedTags: string[] = []
+  const unknownPatterns: string[] = []
+  for (const pattern of scope.unresolved) {
+    if (
+      field === 'destination' &&
+      PUBLIC_SERVICE_TAG.test(pattern) &&
+      privateNetworks.some((range) => addressMatches(range, address) === true)
+    ) {
+      excludedTags.push(pattern)
+    } else {
+      unknownPatterns.push(pattern)
+    }
+  }
+  if (!match && unknownPatterns.length > 0) {
+    const tag = unknownPatterns.length === 1 ? unknownPatterns[0] : undefined
+    if (tag !== undefined && SERVICE_TAG_NAME.test(tag)) {
+      return {
+        status: 'unknown',
+        reason: `The export does not include service tag ${tag} ranges for ${address}.`,
+        condition: `${tag} includes ${address}`,
+      }
+    }
     return {
-      reason: `${field === 'source' ? 'Source' : 'Destination'} requires an unresolved IP group, service tag, or unsupported address.`,
+      reason: `${field === 'source' ? 'Source' : 'Destination'} service tag or address cannot be resolved: ${unknownPatterns.join(', ')}.`,
       status: 'unknown',
+    }
+  }
+  if (!match && excludedTags.length > 0) {
+    return {
+      status: 'no-match',
+      reason: `Private destination ${address} is outside the public service tag ranges for ${excludedTags.join(', ')}.`,
     }
   }
   return {
@@ -902,13 +1055,12 @@ function addressField(
   }
 }
 
-function portMatches(pattern: string, target: string): boolean | undefined {
+export function portRange(pattern: string): FirewallRange | undefined {
   if (pattern === '*') {
-    return true
+    return [1, 65_535]
   }
   const match = PORT_RANGE.exec(pattern)
-  const port = Number(target)
-  if (!match || !Number.isInteger(port) || port < 1 || port > 65_535) {
+  if (!match) {
     return undefined
   }
   const low = Number(match[1])
@@ -916,10 +1068,18 @@ function portMatches(pattern: string, target: string): boolean | undefined {
   if (low < 1 || high > 65_535 || low > high) {
     return undefined
   }
-  return port >= low && port <= high
+  return [low, high]
 }
 
-function fqdnMatches(pattern: string, host: string): boolean | undefined {
+function portMatches(pattern: string, target: string): boolean | undefined {
+  const range = portRange(pattern)
+  const port = Number(target)
+  return !range || !Number.isInteger(port) || port < 1 || port > 65_535
+    ? undefined
+    : port >= range[0] && port <= range[1]
+}
+
+export function fqdnMatches(pattern: string, host: string): boolean | undefined {
   const normalizedPattern = pattern.toLowerCase().replace(TRAILING_DOT, '')
   const normalizedHost = host.toLowerCase().replace(TRAILING_DOT, '')
   const wildcard = normalizedPattern.startsWith('*')
@@ -940,25 +1100,25 @@ function matchStatus(value: boolean | undefined): MatchResult['status'] {
   return value ? 'match' : 'no-match'
 }
 
-function conjunction(results: MatchResult[]): MatchResult {
+function conjunction(
+  results: NonNullable<SimulationTraceEntry['checks']>,
+  matchReason = 'All configured source, destination, protocol, and port conditions match.',
+): MatchResult {
   const skipped = results.find((result) => result.status === 'skipped')
   const mismatch = results.find((result) => result.status === 'no-match')
   const unknown = results.find((result) => result.status === 'unknown')
-  return (
-    skipped ??
+  const result = skipped ??
     mismatch ??
     unknown ?? {
-      reason: 'All configured source, destination, protocol, and port conditions match.',
-      status: 'match',
+      reason: matchReason,
+      status: 'match' as const,
     }
-  )
+  return { status: result.status, reason: result.reason, checks: results }
 }
 
-function networkMatch(
-  rule: SimulatorRule,
-  traffic: SimulatorTraffic,
-  ipGroups: SimulatorIpGroup[],
-): MatchResult {
+type RuleMatcher = (source: MatchResult, destination: MatchResult) => MatchResult
+
+function networkMatcher(rule: SimulatorRule, traffic: SimulatorTraffic): RuleMatcher {
   const fields = rule.properties
   const protocols = new Set(
     strings(fields['ipProtocols'] ?? fields['protocols'], 'ipProtocols').map((protocol) =>
@@ -971,57 +1131,56 @@ function networkMatch(
   const protocolMatches =
     protocols.has(traffic.protocol) ||
     (anyProtocol && (!portRestricted || traffic.protocol === 'TCP' || traffic.protocol === 'UDP'))
-  const source = addressField(rule, 'source', traffic.sourceIp, ipGroups)
-  const destination = addressField(rule, 'destination', traffic.destinationIp, ipGroups)
   const fqdnTargets = strings(fields['destinationFqdns'], 'destinationFqdns')
-  let target = destination
-  if (fqdnTargets.length > 0 && destination.status !== 'match') {
-    target = {
-      reason:
-        'Network FQDN rules depend on the firewall DNS cache. A supplied hostname does not establish the destination IP mapping.',
-      status: 'unknown',
-    }
-  }
   const port =
     traffic.protocol === 'ICMP'
       ? true
       : anyMatch(ports.map((pattern) => portMatches(pattern, traffic.destinationPort)))
-  return conjunction([
-    source,
-    target,
+  const portReason =
+    port === true ? 'Destination port matches.' : 'Destination port does not match.'
+  const checks: NonNullable<MatchResult['checks']> = [
     {
+      field: 'Protocol',
       reason: protocolMatches ? 'IP protocol matches.' : 'IP protocol does not match.',
       status: protocolMatches ? 'match' : 'no-match',
     },
     {
-      reason:
-        port === undefined
-          ? 'Destination port could not be evaluated.'
-          : 'Destination port does not match.',
+      field: 'Port',
+      reason: port === undefined ? 'Destination port could not be evaluated.' : portReason,
       status: matchStatus(port),
     },
-  ])
+  ]
+  return (source, destination) => {
+    const target: MatchResult =
+      fqdnTargets.length > 0 && destination.status !== 'match'
+        ? {
+            reason:
+              'Network FQDN rules depend on the firewall DNS cache. A supplied hostname does not establish the destination IP mapping.',
+            status: 'unknown',
+          }
+        : destination
+    return conjunction([
+      { field: 'Source', ...source },
+      { field: 'Destination', ...target },
+      ...checks,
+    ])
+  }
 }
 
-function applicationMatch(
-  rule: SimulatorRule,
-  traffic: SimulatorTraffic,
-  ipGroups: SimulatorIpGroup[],
-): MatchResult {
+function applicationMatcher(rule: SimulatorRule, traffic: SimulatorTraffic): RuleMatcher {
   if (traffic.direction === 'inbound') {
-    return {
+    return () => ({
       reason: 'Application rules are not applied to inbound connections.',
       status: 'skipped',
-    }
+    })
   }
   if (traffic.protocol !== 'TCP' || traffic.applicationProtocol === 'None') {
-    return {
+    return () => ({
       reason: 'Application rules require TCP with HTTP, HTTPS, or MSSQL.',
       status: 'skipped',
-    }
+    })
   }
   const fields = rule.properties
-  const source = addressField(rule, 'source', traffic.sourceIp, ipGroups)
   const protocol = array(fields['protocols'], 'protocols').some(
     (entry) =>
       record(entry) &&
@@ -1034,15 +1193,23 @@ function applicationMatch(
     'Application destination addresses require the firewall DNS-resolved target. That runtime mapping is not available.'
   let target = anyMatch(fqdns.map((pattern) => fqdnMatches(pattern, traffic.targetFqdn)))
   let targetReason = 'Application hostname does not match.'
-  const dynamicTargets = ['targetUrls', 'fqdnTags', 'webCategories'].some(
+  const tags = strings(fields['fqdnTags'], 'fqdnTags')
+  const webFilters = ['targetUrls', 'webCategories'].some(
     (field) => strings(fields[field], field).length > 0,
   )
+  const dynamicTargets = webFilters || tags.length > 0
+  const tagOnly =
+    tags.length === 1 && !webFilters && fqdns.length === 0 && destinationAddresses.length === 0
   if ((dynamicTargets || destinationAddresses.length > 0) && target !== true) {
     target = undefined
-    targetReason =
-      destinationAddresses.length > 0
-        ? destinationReason
-        : 'URL filtering, FQDN tags, and web categories require live classification or TLS inspection data.'
+    if (destinationAddresses.length > 0) {
+      targetReason = destinationReason
+    } else if (tagOnly) {
+      targetReason = `The export does not include the current host list for FQDN tag ${tags[0]}.`
+    } else {
+      targetReason =
+        'URL filtering, FQDN tags, and web categories require live classification or TLS inspection data.'
+    }
   }
   if (target === undefined && !dynamicTargets && destinationAddresses.length === 0) {
     targetReason =
@@ -1050,21 +1217,32 @@ function applicationMatch(
         ? 'Supply the HTTP Host, HTTPS SNI, or MSSQL target FQDN to evaluate this rule.'
         : 'The application hostname or configured FQDN pattern is unsupported.'
   }
-  return conjunction([
-    source,
+  const checks: NonNullable<MatchResult['checks']> = [
     {
-      reason: 'Application protocol or destination port does not match.',
+      field: 'Application',
+      reason: protocol
+        ? 'Application protocol and port match.'
+        : 'Application protocol or destination port does not match.',
       status: protocol ? 'match' : 'no-match',
     },
     {
-      reason: targetReason,
+      field: 'Host',
+      condition: tagOnly ? `${tags[0]} includes ${traffic.targetFqdn}` : undefined,
+      reason: target === true ? 'Application hostname matches.' : targetReason,
       status: matchStatus(target),
     },
     {
-      reason: destinationReason,
+      field: 'Destination',
+      reason:
+        destinationAddresses.length > 0 ? destinationReason : 'No destination address restriction.',
       status: destinationAddresses.length > 0 ? 'unknown' : 'match',
     },
-  ])
+  ]
+  return (source) =>
+    conjunction(
+      [{ field: 'Source', ...source }, ...checks],
+      `The source, ${traffic.applicationProtocol.toUpperCase()} on port ${traffic.destinationPort} and host ${traffic.targetFqdn} match.`,
+    )
 }
 
 function settingsWarnings(plan: FirewallProcessingPlan): string[] {
@@ -1119,20 +1297,235 @@ export function validateFirewallTraffic(traffic: SimulatorTraffic): FirewallTraf
   if (traffic.protocol !== 'ICMP' && !validPort(traffic.destinationPort)) {
     errors.destinationPort = 'Enter a destination port from 1 to 65535.'
   }
-  if (
-    traffic.protocol === 'TCP' &&
-    traffic.applicationProtocol !== 'None' &&
-    traffic.targetFqdn.trim() === ''
-  ) {
-    errors.targetFqdn = 'Enter the HTTP Host, HTTPS SNI, or MSSQL target FQDN.'
+  if (traffic.protocol === 'TCP' && traffic.applicationProtocol !== 'None') {
+    if (traffic.targetFqdn.trim() === '') {
+      errors.targetFqdn = 'Enter the HTTP Host, HTTPS SNI, or MSSQL target FQDN.'
+    } else if (!validHostname(traffic.targetFqdn.replace(TRAILING_DOT, ''))) {
+      errors.targetFqdn = 'Enter a valid hostname, for example app.example.com.'
+    }
   }
   return errors
+}
+
+export function verifyFirewallOutcome(
+  verdict: FirewallSimulationResult['verdict'],
+  expected: SimulatorExpectation,
+  cause?: FirewallSimulationResult['cause'],
+): '' | 'Unverified' | 'Conditional' | 'Pass' | 'Fail' {
+  if (expected === 'Any') {
+    return ''
+  }
+  if (verdict === 'Indeterminate') {
+    return cause === 'infrastructure' ? 'Conditional' : 'Unverified'
+  }
+  return verdict === expected || (expected === 'Allow' && verdict === 'DNAT') ? 'Pass' : 'Fail'
+}
+
+const unrestricted: MatchResult = { status: 'match', reason: 'No address restriction.' }
+
+function matchRule(rule: SimulatorRule, traffic: SimulatorTraffic, groups: SimulatorIpGroup[]) {
+  const source = addressMatch(addressField(rule, 'source', groups), 'source', traffic.sourceIp)
+  if (rule.ruleType === 'Application') {
+    return applicationMatcher(rule, traffic)(source, unrestricted)
+  }
+  const destination = addressMatch(
+    addressField(rule, 'destination', groups),
+    'destination',
+    traffic.destinationIp,
+  )
+  return networkMatcher(rule, traffic)(source, destination)
+}
+
+function canMatch(result: MatchResult) {
+  return result.status === 'match' || result.status === 'unknown'
+}
+
+interface PreparedTraffic {
+  scopes: Record<AddressSide, AddressField[]>
+  evaluate: (pair: Pick<SimulatorTraffic, 'sourceIp' | 'destinationIp'>) => FirewallSimulationResult
+}
+
+// The protocol, port and host stay fixed for all address pairs in a group test.
+export function prepareFirewallTraffic(
+  snapshot: FirewallSnapshot,
+  plan: FirewallProcessingPlan,
+  traffic: SimulatorTraffic,
+  intersect: (field: AddressSide, ranges: FirewallRange[]) => FirewallRange[],
+): PreparedTraffic {
+  const scopes: PreparedTraffic['scopes'] = { source: [], destination: [] }
+  const parsed = new Map<string, FirewallRange | undefined>()
+  function parse(pattern: string) {
+    if (!parsed.has(pattern)) {
+      parsed.set(pattern, addressRange(pattern))
+    }
+    return parsed.get(pattern)
+  }
+  function selectedScope(rule: SimulatorRule, field: AddressSide): AddressField | MatchResult {
+    const scope = addressField(rule, field, snapshot.ipGroups, parse)
+    if ('status' in scope) {
+      return scope
+    }
+    scope.ranges = intersect(field, scope.ranges)
+    return scope.ranges.length > 0 || scope.unresolved.length > 0
+      ? scope
+      : { status: 'no-match', reason: 'Outside the selected addresses.' }
+  }
+  function prepareSide(scope: AddressField | MatchResult, field: AddressSide) {
+    if ('status' in scope) {
+      return () => scope
+    }
+    scopes[field].push(scope)
+    const matches = new Map<string, MatchResult>()
+    return (address: string) => {
+      const previous = matches.get(address)
+      if (previous) {
+        return previous
+      }
+      const result = addressMatch(scope, field, address)
+      matches.set(address, result)
+      return result
+    }
+  }
+  const matchers = new Map<SimulatorRule, (pair: SimulatorTraffic) => MatchResult | undefined>()
+  for (const collection of plan.collections) {
+    for (const rule of collection.rules) {
+      const application = rule.ruleType === 'Application'
+      const match = application ? applicationMatcher(rule, traffic) : networkMatcher(rule, traffic)
+      if (!canMatch(match(unrestricted, unrestricted))) {
+        continue
+      }
+      const fromScope = selectedScope(rule, 'source')
+      const toScope = application ? unrestricted : selectedScope(rule, 'destination')
+      // A network FQDN can still match when its explicit IP ranges are disjoint.
+      const possible = match(
+        'status' in fromScope ? fromScope : unrestricted,
+        'status' in toScope ? toScope : unrestricted,
+      )
+      if (!canMatch(possible)) {
+        continue
+      }
+      const source = prepareSide(fromScope, 'source')
+      const destination = prepareSide(toScope, 'destination')
+      matchers.set(rule, (pair) => {
+        const from = source(pair.sourceIp)
+        const result = canMatch(from) ? match(from, destination(pair.destinationIp)) : from
+        return canMatch(result) ? result : undefined
+      })
+    }
+  }
+  return {
+    scopes,
+    evaluate: ({ sourceIp, destinationIp }) => {
+      const pair = { ...traffic, sourceIp, destinationIp }
+      return evaluateFirewallTraffic(plan, pair, (rule) => matchers.get(rule)?.(pair))
+    },
+  }
+}
+
+function onlyUnknownTarget(checks: MatchResult['checks']) {
+  const unknown = checks?.filter((check) => check.status === 'unknown')
+  const target = unknown?.length === 1 ? unknown[0] : undefined
+  return target?.field === 'Destination' || target?.field === 'Host' ? target : undefined
+}
+
+// Keep hypothetical matches out of the trace. Evaluation still stops at the first match.
+export function laterMatch(
+  collections: ProcessingCollection[],
+  evaluation: FirewallSimulationResult,
+  traffic: SimulatorTraffic,
+  groups: SimulatorIpGroup[],
+  expected: SimulatorExpectation,
+): FirewallSimulationResult['laterMatch'] {
+  const last = evaluation.trace.at(-1)
+  if (evaluation.verdict === 'Indeterminate' || last?.status !== 'match') {
+    return undefined
+  }
+  const opposite = evaluation.verdict === 'Deny' ? 'Allow' : 'Deny'
+  const failed = verifyFirewallOutcome(evaluation.verdict, expected) === 'Fail'
+  const target = failed ? expected : opposite
+  const index = collections.findIndex((collection) => collection.id === last.collectionId)
+  if (index === -1) {
+    return undefined
+  }
+  let possible: FirewallSimulationResult['laterMatch']
+  for (const collection of collections.slice(index + 1)) {
+    if (verifyFirewallOutcome(collection.action, target) !== 'Pass') {
+      continue
+    }
+    for (const [ruleIndex, rule] of collection.rules.entries()) {
+      const { status, checks } = matchRule(rule, traffic, groups)
+      if (status === 'match') {
+        return { collectionId: collection.id, ruleName: rule.name, ruleIndex }
+      }
+      if (!failed || possible || status !== 'unknown') {
+        continue
+      }
+      const targetCheck = onlyUnknownTarget(checks)
+      if (targetCheck) {
+        possible = {
+          collectionId: collection.id,
+          ruleName: rule.name,
+          ruleIndex,
+          unresolved: targetCheck,
+        }
+      }
+    }
+  }
+  return possible
+}
+
+function remainingMatch(
+  rule: SimulatorRule,
+  result: MatchResult,
+  missedTargets: Set<string>,
+): MatchResult {
+  if (
+    result.status !== 'unknown' ||
+    result.checks?.some(
+      (check) =>
+        check.status === 'unknown' && (check.field === 'Destination' || check.field === 'Host'),
+    ) !== true
+  ) {
+    return result
+  }
+  const targets = namedRuleTargets(rule)
+  // Later rules run only on the path where every earlier candidate missed this connection.
+  if (
+    targets.length > 0 &&
+    targets.every(
+      (target) => missedTargets.has(target) || missedTargets.has(globalServiceTag(target)),
+    )
+  ) {
+    const regional = targets.some((target) => !missedTargets.has(target))
+    return {
+      status: 'skipped',
+      reason: regional
+        ? 'An earlier rule covers the global service tag. It also covers this region.'
+        : 'If the target matched, an earlier rule would already have decided this connection.',
+    }
+  }
+  if (onlyUnknownTarget(result.checks)) {
+    for (const target of targets) {
+      missedTargets.add(target)
+    }
+  }
+  return result
 }
 
 export function simulateFirewallTraffic(
   snapshot: FirewallSnapshot,
   plan: FirewallProcessingPlan,
   traffic: SimulatorTraffic,
+): FirewallSimulationResult {
+  return evaluateFirewallTraffic(plan, traffic, (rule) =>
+    matchRule(rule, traffic, snapshot.ipGroups),
+  )
+}
+
+function evaluateFirewallTraffic(
+  plan: FirewallProcessingPlan,
+  traffic: SimulatorTraffic,
+  match: (rule: SimulatorRule) => MatchResult | undefined,
 ): FirewallSimulationResult {
   const errors = validateFirewallTraffic(traffic)
   const error =
@@ -1142,43 +1535,56 @@ export function simulateFirewallTraffic(
   }
   const trace: SimulationTraceEntry[] = []
   const warnings = settingsWarnings(plan)
-  let unresolved = !plan.complete
+  const possible: { verdict: SimulatorAction; translation?: string }[] = []
+  const missedTargets = new Set<string>()
   let firstUnresolvedReason: string | undefined
   for (const collection of plan.collections) {
-    for (const rule of collection.rules) {
-      const result =
-        collection.ruleType === 'Application'
-          ? applicationMatch(rule, traffic, snapshot.ipGroups)
-          : networkMatch(rule, traffic, snapshot.ipGroups)
-      trace.push({ collectionId: collection.id, ruleName: rule.name, ...result })
-      if (result.status === 'unknown') {
-        unresolved = true
-        firstUnresolvedReason ??= `${collection.name} / ${rule.name}: ${result.reason}`
+    for (const [ruleIndex, rule] of collection.rules.entries()) {
+      const candidate = match(rule)
+      if (!candidate) {
+        continue
       }
-      if (result.status === 'match') {
-        if (unresolved) {
-          const incomplete = !plan.complete
-          return {
-            cause: incomplete ? 'incomplete-policy' : 'unresolved-rule',
-            summary: incomplete
-              ? (plan.incompleteReasons[0] ?? 'The policy configuration is incomplete.')
-              : `${firstUnresolvedReason} ${collection.name} / ${rule.name} matches later, but cannot decide the result while the earlier rule is unresolved.`,
-            trace,
-            verdict: 'Indeterminate',
-            warnings,
-          }
-        }
+      const result = remainingMatch(rule, candidate, missedTargets)
+      trace.push({ collectionId: collection.id, ruleName: rule.name, ruleIndex, ...result })
+      if (!canMatch(result)) {
+        continue
+      }
+      const translation =
+        collection.action === 'DNAT' ? translatedEndpoint(rule.properties, rule.name) : undefined
+      if (result.status === 'unknown') {
+        possible.push({ verdict: collection.action, translation })
+        firstUnresolvedReason ??= `${collection.name} / ${rule.name}: ${result.reason}`
+        continue
+      }
+      if (!plan.complete) {
         return {
-          cause: 'rule-match',
-          summary: `${collection.name} / ${rule.name} (${collection.policyName}${collection.inherited ? ', inherited' : ''}) is the first matching rule. Configured-rule processing stops here.`,
+          cause: 'incomplete-policy',
+          summary: plan.incompleteReasons[0] ?? 'The policy configuration is incomplete.',
           trace,
-          translation:
-            collection.action === 'DNAT'
-              ? translatedEndpoint(rule.properties, rule.name)
-              : undefined,
-          verdict: collection.action,
+          verdict: 'Indeterminate',
           warnings,
         }
+      }
+      if (firstUnresolvedReason !== undefined) {
+        const agreed = possible.every(
+          (item) => item.verdict === collection.action && item.translation === translation,
+        )
+        return {
+          cause: 'unresolved-rule',
+          summary: `${firstUnresolvedReason} Otherwise ${collection.name} / ${rule.name} matches (${collection.action}).`,
+          trace,
+          verdict: agreed ? collection.action : 'Indeterminate',
+          translation: agreed ? translation : undefined,
+          warnings,
+        }
+      }
+      return {
+        cause: 'rule-match',
+        summary: `${collection.name} / ${rule.name} (${collection.policyName}${collection.inherited ? ', inherited' : ''}) is the first matching rule. Configured-rule processing stops here.`,
+        trace,
+        translation,
+        verdict: collection.action,
+        warnings,
       }
     }
   }
@@ -1216,11 +1622,16 @@ export function simulateFirewallTraffic(
         ' Application rules were not evaluated because Application protocol is None. For HTTP, HTTPS or MSSQL traffic, choose it and enter the host.'
     }
   }
+  const denied =
+    cause === 'default-deny' ||
+    (cause === 'unresolved-rule' &&
+      !infrastructure &&
+      possible.every((item) => item.verdict === 'Deny'))
   return {
     cause,
     summary,
     trace,
-    verdict: cause === 'default-deny' ? 'Deny' : 'Indeterminate',
+    verdict: denied ? 'Deny' : 'Indeterminate',
     warnings,
   }
 }

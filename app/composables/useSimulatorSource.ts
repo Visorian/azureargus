@@ -2,7 +2,11 @@ import type { ComputedRef, Ref } from 'vue'
 
 import type { FirewallSnapshot, SimulatorTraffic } from '#shared/types/firewallSimulator'
 import { readAzureFirewallExport } from '#shared/utils/azureFirewallReader'
-import { normalizeFirewallSnapshot, parseFirewallSnapshot } from '#shared/utils/firewallSimulator'
+import {
+  normalizeFirewallSnapshot,
+  parseFirewallDocuments,
+  parseFirewallSnapshot,
+} from '#shared/utils/firewallSimulator'
 import {
   FIREWALL_SIMULATOR_EXAMPLE,
   FIREWALL_SIMULATOR_EXAMPLE_TRAFFIC,
@@ -119,20 +123,27 @@ export function useSimulatorSource(
     loading.value = true
     lastError.value = null
     errorSource.value = 'upload'
+    const names = files.map((file) => file.name).join(', ')
+    let source = names
     try {
-      const content = (await Promise.all(files.map(async (file) => await file.text()))).join('\n')
+      const inputs = await Promise.all(
+        files.map(async (file) => ({ name: file.name, content: await file.text() })),
+      )
       if (current !== generation) {
         return
       }
-      const snapshot = parseFirewallSnapshot(content)
-      text.value = content
-      onLoad(
-        snapshot,
-        `${files.map((file) => file.name).join(', ')} · ${new Date().toLocaleString()}`,
-      )
+      // Parse each file separately for useful errors, then resolve references across the batch.
+      const documents = inputs.flatMap((file) => {
+        source = file.name
+        return parseFirewallDocuments(file.content)
+      })
+      source = names
+      const snapshot = normalizeFirewallSnapshot(documents)
+      text.value = inputs.map((file) => file.content).join('\n')
+      onLoad(snapshot, `${names} · ${new Date().toLocaleString()}`)
     } catch (error: unknown) {
       if (current === generation) {
-        lastError.value = error instanceof Error ? error.message : 'Could not read the files.'
+        lastError.value = `${source} — ${error instanceof Error ? error.message : 'Could not read the files.'}`
       }
     } finally {
       if (current === generation) {
