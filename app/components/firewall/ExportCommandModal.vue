@@ -2,6 +2,7 @@
 import { useEventListener } from '@vueuse/core'
 
 const {
+  target,
   options,
   command,
   nameErrors,
@@ -13,7 +14,6 @@ const {
   copyCommand,
 } = useFirewallExportCommand()
 const open = ref(false)
-const specifyPolicy = ref(false)
 onDeactivated(() => {
   open.value = false
 })
@@ -36,16 +36,35 @@ function selectCommand() {
   <UModal
     v-model:open="open"
     title="Export Azure Firewall configuration"
-    description="A firewall name is enough. The read-only export includes its attached policy, all parent policies, rule collection groups and referenced IP groups."
+    description="The export includes all parent policies up to the root, rule collection groups and referenced IP groups."
+    :ui="{ content: 'max-w-5xl' }"
   >
     <UButton icon="i-lucide-terminal" variant="outline" color="neutral" class="justify-center"
       >Get export command</UButton
     >
     <template #body>
-      <div class="space-y-5">
+      <div class="space-y-4">
         <p class="sr-only" role="status">{{ copyFeedback }}</p>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField name="export-firewall" label="Firewall name" :error="nameErrors.firewall">
+        <div class="grid gap-4 sm:grid-cols-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-[auto]">
+          <UFormField name="export-target" label="Export by">
+            <AppSegmentedControl
+              id="export-target"
+              v-model="target"
+              label="Export by"
+              :items="[
+                { label: 'Firewall', value: 'firewall' },
+                { label: 'Policy', value: 'policy' },
+                { label: 'Both', value: 'both' },
+              ]"
+            />
+          </UFormField>
+          <UFormField
+            v-if="target !== 'policy'"
+            name="export-firewall"
+            label="Firewall name"
+            help="Uses the attached policy."
+            :error="nameErrors.firewall"
+          >
             <UInput
               id="export-firewall"
               v-model="options.firewallName"
@@ -53,23 +72,21 @@ function selectCommand() {
               placeholder="e.g. hub-firewall"
             />
           </UFormField>
-          <UFormField name="export-environment" label="Cloud Shell environment">
-            <USelect
-              id="export-environment"
-              v-model="options.environment"
-              :items="[
-                { label: 'Azure CLI in Bash', value: 'bash-cli' },
-                { label: 'Azure PowerShell', value: 'azure-powershell' },
-                { label: 'Azure CLI in PowerShell', value: 'powershell-cli' },
-              ]"
-              class="w-full"
+          <UFormField
+            v-if="target !== 'firewall'"
+            name="export-policy"
+            label="Policy name"
+            help="A base policy includes its children."
+            :error="nameErrors.policy"
+          >
+            <UInput
+              id="export-policy"
+              v-model="options.policyName"
+              class="w-full min-w-0"
+              placeholder="e.g. workload-policy"
             />
           </UFormField>
-          <UFormField
-            name="export-subscription"
-            label="Subscription"
-            help="Optional subscription name or ID."
-          >
+          <UFormField name="export-subscription" label="Subscription" help="Optional name or ID.">
             <UInput
               id="export-subscription"
               v-model="options.subscription"
@@ -80,7 +97,7 @@ function selectCommand() {
           <UFormField
             name="export-resource-group"
             label="Resource group"
-            help="Optional. Limits name lookup to this group."
+            help="Optional. Limits name lookup."
           >
             <UInput
               id="export-resource-group"
@@ -90,44 +107,54 @@ function selectCommand() {
             />
           </UFormField>
         </div>
-        <div class="space-y-3">
-          <UCheckbox
-            v-model="specifyPolicy"
-            label="Export a policy by name"
-            @update:model-value="options.policyName = ''"
-          />
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <UFormField
-            v-if="specifyPolicy"
-            name="export-policy"
-            label="Policy name"
-            help="Use a policy instead of a firewall or include an additional policy. A base policy includes its children."
-            :error="nameErrors.policy"
+            name="export-environment"
+            label="Cloud Shell environment"
+            class="sm:col-span-2 lg:col-span-1"
           >
-            <UInput
-              id="export-policy"
-              v-model="options.policyName"
+            <USelect
+              id="export-environment"
+              v-model="options.environment"
+              :items="[
+                { label: 'Azure CLI in Bash', value: 'bash-cli' },
+                { label: 'Azure PowerShell', value: 'azure-powershell' },
+                { label: 'Azure CLI in PowerShell', value: 'powershell-cli' },
+              ]"
               class="w-full min-w-0"
-              placeholder="e.g. workload-policy"
+            />
+          </UFormField>
+          <UFormField name="export-script" label="Script">
+            <AppSegmentedControl
+              id="export-script"
+              v-model="options.script"
+              label="Script"
+              :items="[
+                { label: 'Self-contained', value: 'inline' },
+                { label: 'Download helper', value: 'download' },
+              ]"
+            />
+          </UFormField>
+          <UFormField name="export-output" label="Output">
+            <AppSegmentedControl
+              id="export-output"
+              v-model="options.output"
+              label="Output"
+              :items="[
+                { label: 'JSON file to upload', value: 'file' },
+                { label: 'Text to paste', value: 'text' },
+              ]"
             />
           </UFormField>
         </div>
-        <UFormField name="export-output" label="Output">
-          <AppSegmentedControl
-            id="export-output"
-            v-model="options.output"
-            label="Output"
-            :items="[
-              { label: 'JSON file to upload', value: 'file' },
-              { label: 'Text to paste', value: 'text' },
-            ]"
-          />
-        </UFormField>
         <div v-if="command !== ''" class="space-y-3">
           <p class="text-sm">
-            Run these lines together in the
+            Paste the entire script into
             <strong>{{ options.environment === 'bash-cli' ? 'Bash' : 'PowerShell' }}</strong>
-            session in Azure Cloud Shell. They download this version's Azure Argus export helper
-            before running it. Cloud Shell is already authenticated.
+            in Azure Cloud Shell.
+            <template v-if="options.script === 'download'">
+              This downloads and runs the Azure Argus export helper from GitHub.
+            </template>
           </p>
           <AppNotice
             v-if="copyError"

@@ -63,6 +63,9 @@ if [[ -n "$policy" ]]; then
     printf 'Expected one policy. Check the name and resource group.\n' >&2
     exit 1
   fi
+  if [[ -z "$firewall" ]]; then
+    selected_policy=$(jq -er '.[0].id' <<< "$policies")
+  fi
   policies=$(get_resources "$(jq -r '.[] | .id, .properties.childPolicies[]?.id' <<< "$policies")")
 fi
 

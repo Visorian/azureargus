@@ -7,7 +7,10 @@ import {
 } from '~/utils/firewallExportCommand'
 import type { FirewallExportCommandOptions } from '~/utils/firewallExportCommand'
 
+type ExportTarget = 'firewall' | 'policy' | 'both'
+
 interface FirewallExportCommandState {
+  target: Ref<ExportTarget>
   options: FirewallExportCommandOptions
   command: ComputedRef<string>
   nameErrors: ComputedRef<{ firewall: string | undefined; policy: string | undefined }>
@@ -20,8 +23,10 @@ interface FirewallExportCommandState {
 }
 
 export function useFirewallExportCommand(): FirewallExportCommandState {
+  const target = ref<ExportTarget>('firewall')
   const options = reactive<FirewallExportCommandOptions>({
     environment: 'bash-cli',
+    script: 'inline',
     subscription: '',
     resourceGroup: '',
     firewallName: '',
@@ -29,8 +34,20 @@ export function useFirewallExportCommand(): FirewallExportCommandState {
     output: 'file',
   })
   const appConfig = useAppConfig()
-  const command = computed(() => createFirewallExportCommand(options, appConfig.sourceRevision))
-  const instruction = computed(() => firewallExportSourceError(appConfig.sourceRevision))
+  const command = computed(() => {
+    const firewallName = target.value === 'policy' ? '' : options.firewallName.trim()
+    const policyName = target.value === 'firewall' ? '' : options.policyName.trim()
+    if (target.value === 'both' && (!firewallName || !policyName)) {
+      return ''
+    }
+    return createFirewallExportCommand(
+      { ...options, firewallName, policyName },
+      appConfig.sourceRevision,
+    )
+  })
+  const instruction = computed(() =>
+    options.script === 'download' ? firewallExportSourceError(appConfig.sourceRevision) : undefined,
+  )
 
   const nameErrors = computed(() => ({
     firewall: firewallExportNameError(options.firewallName),
@@ -63,6 +80,7 @@ export function useFirewallExportCommand(): FirewallExportCommandState {
     copying.value = false
   }
   return {
+    target,
     options,
     command,
     nameErrors,

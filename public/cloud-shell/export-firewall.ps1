@@ -68,6 +68,7 @@ try {
         if ($policies.Count -ne 1) {
             throw 'Expected one policy. Check the name and resource group.'
         }
+        $namedPolicyId = $policies[0].id
         $policies = @(Get-ExportResource (@($policies.id) + @($policies.properties.childPolicies.id)))
     }
     if ($FirewallName) {
@@ -95,6 +96,8 @@ try {
         Sort-Object -Property id -Unique) }
     if ($FirewallName -and -not $PolicyName) {
         $snapshot.selectedPolicyId = $firewalls[0].properties.firewallPolicy.id
+    } elseif ($PolicyName -and -not $FirewallName) {
+        $snapshot.selectedPolicyId = $namedPolicyId
     }
     $result = $snapshot | ConvertTo-Json -Depth 100
 } finally {

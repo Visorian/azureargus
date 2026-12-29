@@ -71,24 +71,26 @@ collection groups, and referenced IP groups. It uses the same browser Azure sign
 as delegated Log Analytics in temporary mode and requires read access to those resources. Managed
 deployments support file and text imports. Import and simulation work without signing in to Azure.
 
-For offline imports, choose **Get export command** and enter the firewall name. The export follows
-the attached policy to the root. When you load the export, the simulator selects the attached
-policy automatically. Subscription and resource group are optional.
+For offline imports, choose **Get export command**. Under **Export by**, choose **Policy** and
+enter just the policy name, or choose **Firewall** to use the firewall's attached policy.
+The export follows parent policies to the root. On import, the simulator selects the named
+or attached policy automatically. Subscription and resource group are optional.
 
-Choose Azure CLI in Bash, Azure PowerShell, or Azure CLI in PowerShell. Run the three to five lines
-together in your authenticated Azure Cloud Shell session. They download the Azure Argus export helper
-from the same published Git revision as the application, then run the saved script. Choose a JSON
-file to upload or text to paste. For file output, download `firewall-configuration.json` from Cloud
-Shell and upload it here.
-The command includes referenced IP groups automatically and preserves an existing output file.
-Rename or remove it before running the export again.
+If you name a base policy, the export also includes its child policies. To compare a firewall's
+attached policy with another policy, choose **Both**, enter both names and select the policy
+to evaluate after import.
 
-Select **Export a policy by name** to export a policy directly or add one for comparison.
-Selecting a base policy also includes its child policies. When you specify both a firewall
-and a policy, choose which policy to evaluate after import.
+Choose Azure CLI in Bash, Azure PowerShell, or Azure CLI in PowerShell. Copy the **Self-contained**
+script and paste it into Azure Cloud Shell. It reads the configuration and referenced IP groups
+directly from Azure. For a shorter command, **Download helper** fetches and runs the export script
+from the application's Git revision on GitHub.
+
+Choose **Text to paste** to copy the JSON into the simulator, or **JSON file to upload** to save
+`firewall-configuration.json` in Cloud Shell. The export preserves any existing file with that name.
+Rename or remove it before running another file export.
 
 For manual imports, include the policies, their complete collection groups, and the IP groups.
-A policy export alone contains references rather than the rules. Separate JSON responses can be
+A raw policy response contains references rather than the rules. Separate JSON responses can be
 pasted one after another or wrapped in a `resources` array. ARM template imports require resolved
 values. Definite results require a complete `ruleCollectionGroups` reference list on every policy.
 A template or projection without that list remains indeterminate, even if it contains nested groups.
