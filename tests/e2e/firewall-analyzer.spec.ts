@@ -2493,3 +2493,57 @@ test('configures and copies readable Cloud Shell commands from an accessible mod
   await expect(policy).toHaveValue('*')
   await page.keyboard.press('Escape')
 })
+
+test('compares independent JSON snapshots without replacing the active connection', async ({
+  page,
+}) => {
+  await page.goto('/firewall-analyzer')
+  await page.getByRole('button', { name: 'Use example' }).click()
+  await page.getByRole('button', { name: 'Simulate connection' }).click()
+  const original = JSON.stringify(FIREWALL_ANALYZER_EXAMPLE)
+  const updated = original
+    .replace('"translatedPort":"8443"', '"translatedPort":"9443"')
+    .replace('"deny-ssh"', '"block-shell"')
+  const launch = page.getByRole('button', { name: 'Compare JSON' })
+  await launch.click()
+  const dialog = page.getByRole('dialog', { name: 'Compare configurations' })
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    dialog.getByRole('button', { name: 'Choose JSON file' }).click(),
+  ])
+  await picker.setFiles({
+    name: 'updated.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(updated),
+  })
+  const results = dialog.getByRole('region', { name: 'Configuration changes' })
+  await expect(results.getByText('block-shell', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '1 Removed' }).click()
+  await expect(results.getByText('deny-ssh', { exact: true })).toBeVisible()
+  await expect(results.getByText('block-shell', { exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Swap before and after' }).click()
+  await dialog.getByRole('searchbox').fill('9443')
+  await expect(results.locator('summary:visible')).toHaveCount(1)
+  await results.locator('summary:visible').click()
+  await expect(results.getByRole('cell')).toHaveText(['−9443', '+8443'])
+  await page.setViewportSize({ width: 320, height: 740 })
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await dialog
+    .getByLabel('Comparison JSON file')
+    .setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') })
+  await expect(dialog.getByRole('alert')).toContainText('previous comparison')
+  await expect(results.getByText('https-inbound', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Clear comparison' }).click()
+  await dialog.getByText('Paste JSON instead').click()
+  await dialog.getByLabel('Comparison JSON text').fill(original)
+  await dialog.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(dialog.getByText('No configuration changes')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expectRetainedConnection(page)
+  await expect(page.getByRole('status')).toContainText('allow-private-service')
+  await page.getByRole('button', { name: 'Import another configuration' }).click()
+  await page.getByRole('button', { name: 'Use example' }).click()
+  await launch.click()
+  await expect(dialog.getByRole('button', { name: 'Choose JSON file' })).toBeVisible()
+})

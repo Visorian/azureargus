@@ -1,5 +1,6 @@
 import { exampleConnection, simulateConnection, verification } from '../../app/utils/analyzerGroups'
 import { closestRules, inspectPolicy, ruleEvidence } from '../../app/utils/analyzerInspection'
+import { compareConfigurations, hasMissingResources } from '../../app/utils/firewallComparison'
 import {
   exampleAddress,
   exampleService,
@@ -3284,5 +3285,107 @@ describe('firewall traffic simulation', () => {
     expect(() => evaluate(resource, { ...traffic, destinationPort: '65536' })).toThrow(
       'destination port',
     )
+  })
+})
+
+const webGroups = (ports: string[]) => [
+  group('edge', 100, [collection('web', 200, [networkRule('site', { destinationPorts: ports })])]),
+]
+
+const orderedSnapshot = (names: string[], priority: number, action: string) =>
+  normalizeFirewallSnapshot([
+    policy(rootId, [
+      group('edge', 100, [
+        collection(
+          'web',
+          priority,
+          names.map((name) => networkRule(name)),
+          action,
+        ),
+      ]),
+    ]),
+  ])
+
+describe('configuration comparison', () => {
+  it('matches rules within their own policy and reports only changed values', () => {
+    const before = normalizeFirewallSnapshot([
+      policy(rootId, webGroups(['443'])),
+      policy(childId, webGroups(['443', '80']), rootId),
+      { id: ipGroupId, ipAddresses: ['192.0.2.1', '192.0.2.2'] },
+    ])
+    const after = normalizeFirewallSnapshot([
+      { id: ipGroupId.toUpperCase(), ipAddresses: ['192.0.2.2', '192.0.2.3'] },
+      policy(childId, webGroups(['8443', '443']), rootId),
+      policy(rootId, webGroups(['443'])),
+    ])
+    expect(compareConfigurations(before, after)).toMatchObject([
+      {
+        kind: 'Rule',
+        status: 'Changed',
+        name: 'site',
+        path: ['child', 'edge', 'web'],
+        fields: [{ label: 'Destination ports', before: ['80'], after: ['8443'] }],
+      },
+      {
+        kind: 'IP group',
+        status: 'Changed',
+        fields: [{ label: 'IP addresses', before: ['192.0.2.1'], after: ['192.0.2.3'] }],
+      },
+    ])
+  })
+
+  it('keeps processing changes distinct from rule additions and removals', () => {
+    const before = orderedSnapshot(['old', 'api', 'web'], 200, 'Allow')
+    const after = orderedSnapshot(['web', 'api', 'new'], 300, 'Deny')
+    expect(compareConfigurations(before, after)).toMatchObject([
+      {
+        kind: 'Collection',
+        fields: [
+          { label: 'Action', before: ['Allow'], after: ['Deny'] },
+          { label: 'Priority', before: ['200'], after: ['300'] },
+          { label: 'Rule order', before: ['api', 'web'], after: ['web', 'api'] },
+        ],
+      },
+      { name: 'old', status: 'Removed' },
+      { name: 'new', status: 'Added' },
+    ])
+    expect(
+      compareConfigurations(before, orderedSnapshot(['api', 'web'], 200, 'Allow')),
+    ).toMatchObject([{ name: 'old', status: 'Removed' }])
+  })
+
+  it('ignores volatile export metadata, selected policy, property and membership order', () => {
+    const snapshot = normalizeFirewallSnapshot([
+      {
+        ...policy(rootId, [
+          group('edge', 100, [collection('web', 200, [applicationRule('site')])]),
+        ]),
+        etag: 'a',
+        dnsSettings: { enableProxy: true, servers: ['192.0.2.1'] },
+      },
+      policy(childId, [], rootId),
+      { id: ipGroupId, ipAddresses: ['192.0.2.1', '192.0.2.2'] },
+    ])
+    const exported = exportFirewallSnapshot(snapshot)
+    const updated = parseFirewallSnapshot(
+      JSON.stringify({ ...exported, selectedPolicyId: childId })
+        .replace('"etag":"a"', '"etag":"b"')
+        .replace(
+          '"enableProxy":true,"servers":["192.0.2.1"]',
+          '"servers":["192.0.2.1"],"enableProxy":true',
+        )
+        .replace('"192.0.2.1","192.0.2.2"', '"192.0.2.2","192.0.2.1"'),
+    )
+    expect(compareConfigurations(snapshot, updated)).toStrictEqual([])
+  })
+
+  it('flags missing references even on sibling policies outside the active plan', () => {
+    const before = normalizeFirewallSnapshot([policy(rootId, []), policy(childId, [], rootId)])
+    const after = normalizeFirewallSnapshot([policy(rootId, []), policy(childId, [], siblingId)])
+    expect(hasMissingResources(before)).toBe(false)
+    expect(hasMissingResources(after)).toBe(true)
+    expect(compareConfigurations(before, after)).toMatchObject([
+      { name: 'child', fields: [{ label: 'Base policy', before: [rootId], after: [siblingId] }] },
+    ])
   })
 })

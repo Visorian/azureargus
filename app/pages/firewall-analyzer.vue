@@ -232,7 +232,8 @@ async function hideImportOptions() {
             Azure Firewall · Offline simulation · No traffic sent
           </p>
         </div>
-        <div v-if="snapshot" class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+        <div v-if="snapshot" class="grid w-full grid-cols-[1fr_1fr_auto] gap-2 sm:flex sm:w-auto">
+          <FirewallComparisonModal :snapshot="snapshot" :source-label="sourceLabel" />
           <UButton
             ref="configurationToggle"
             class="max-sm:justify-center"
@@ -256,7 +257,7 @@ async function hideImportOptions() {
             color="neutral"
             @click="downloadSnapshot"
           >
-            <span>Download<span class="max-sm:sr-only"> snapshot</span></span>
+            <span class="max-sm:sr-only">Download snapshot</span>
           </UButton>
         </div>
       </header>

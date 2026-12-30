@@ -65,6 +65,20 @@ Each import starts with blank source and destination fields. **Use example** fil
 When a bundle contains several policies and no selected target, choose a policy before simulating.
 **Download snapshot** saves the selected policy ID so you can test the same policy after reimport.
 
+### Compare configurations
+
+Load the original configuration, choose **Compare JSON**, then select or paste a second export.
+The comparison covers every imported policy, collection group, collection, rule and IP group.
+It runs in your browser and leaves the active configuration and connection tests in place.
+
+Filter by **Added**, **Changed** or **Removed**, or search for a name, address or value.
+Expand a row to see which values changed. For lists, only the differences appear.
+The analyzer matches policies and IP groups by resource ID and rules by name within their
+collection. Renaming or moving a rule appears as a removal and an addition. Check incomplete
+exports before treating a missing resource as a deletion.
+
+### Import configurations
+
 Paste Azure CLI or REST JSON, upload JSON files together, or connect to Azure and enter policy or
 policy-backed firewall resource IDs. Live loading reads each selected policy, its ancestors, all
 collection groups, and referenced IP groups. It uses the same browser Azure sign-in configuration
