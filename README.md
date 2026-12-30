@@ -67,14 +67,15 @@ When a bundle contains several policies and no selected target, choose a policy 
 
 ### Compare configurations
 
-Choose **Compare configurations** beside the loaded configuration. Select or paste a second
-export. You can replace either file or swap **Before** and **After**.
-The comparison covers every imported policy, collection group, collection, rule and IP group.
-It runs in your browser and leaves the active configuration and connection tests in place.
+Choose **Compare configurations**. The active configuration starts on the left. You can also
+start with two empty slots. Choose, drop or paste JSON on either side, then select **Compare**.
 
-Filter by **Added**, **Changed** or **Removed**, or search for a name, address or value.
-Expand a row to see which values changed. For lists, expand **unchanged** to see
-the values both files share.
+The **Rules** table shows both exports across all policies. Green marks additions on the right,
+red marks removals from the left and blue marks changes. Expand a rule to compare its values.
+Select **Changes only** to hide unchanged rules, or filter by **Added**, **Changed** or **Removed**.
+
+Use **Edit comparison** to swap, discard or replace files. **Exit comparison** returns to the
+original configuration and connection test. The browser processes both files locally.
 
 The analyzer matches policies and IP groups by resource ID and rules by name within their
 collection. Renaming a rule or moving it to another collection counts as a removal and an

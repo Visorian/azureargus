@@ -124,6 +124,58 @@ export function needsReview(finding: RuleFinding): boolean {
   return impact(finding) > 1
 }
 
+export function describeRule(
+  collection: ProcessingCollection,
+  rule: AnalyzerRule,
+  ruleIndex: number,
+  groups: Map<string, AnalyzerIpGroup>,
+  earlier?: CheckedRule[],
+): InspectedRule {
+  const issues: RuleFinding[] = []
+  const source = references(rule, 'source', groups, issues)
+  const destination = references(rule, 'destination', groups, issues)
+  const from = analyzerAddresses(rule, groups, 'source')
+  const to = analyzerAddresses(rule, groups, 'destination')
+  const service = analyzerProtocols(rule)
+  const translation = rule.ruleType === 'DNAT' ? translatedEndpoint(rule.properties, rule.name) : ''
+  const limit = earlier
+    ? checkCoverage(
+        earlier,
+        collection,
+        ruleIndex,
+        source.map((item) => item.pattern),
+        destination.map((item) => item.pattern),
+        translation,
+        issues,
+      )
+    : undefined
+  return {
+    rule,
+    collectionId: collection.id,
+    ruleIndex,
+    source,
+    destination,
+    from,
+    to,
+    service,
+    translation,
+    issues: earlier ? issues : [],
+    limit,
+    priority: earlier !== undefined && issues.some((issue) => needsReview(issue)),
+    searchText: [
+      rule.name,
+      ...[...from, ...to].flatMap((part) => [part.label, part.groupId, part.values.join('\n')]),
+      service,
+      translation,
+      limit?.label,
+      limit?.reason,
+      ...issues.map((issue) => issue.title),
+    ]
+      .join('\n')
+      .toLowerCase(),
+  }
+}
+
 export function inspectPolicy(
   plan: FirewallProcessingPlan,
   snapshot: FirewallSnapshot,
@@ -143,49 +195,7 @@ export function inspectPolicy(
       .join('\n')
       .toLowerCase(),
     rules: collection.rules.map((rule, ruleIndex) => {
-      const issues: RuleFinding[] = []
-      const source = references(rule, 'source', groups, issues)
-      const destination = references(rule, 'destination', groups, issues)
-      const from = analyzerAddresses(rule, groups, 'source')
-      const to = analyzerAddresses(rule, groups, 'destination')
-      const service = analyzerProtocols(rule)
-      const translation =
-        rule.ruleType === 'DNAT' ? translatedEndpoint(rule.properties, rule.name) : ''
-      const limit = checkCoverage(
-        earlier,
-        collection,
-        ruleIndex,
-        source.map((item) => item.pattern),
-        destination.map((item) => item.pattern),
-        translation,
-        issues,
-      )
-      const detail: InspectedRule = {
-        rule,
-        collectionId: collection.id,
-        ruleIndex,
-        source,
-        destination,
-        from,
-        to,
-        service,
-        translation,
-        issues,
-        limit,
-        priority: issues.some((issue) => needsReview(issue)),
-        searchText: [
-          rule.name,
-          ...[...from, ...to].flatMap((part) => [part.label, part.groupId, part.values.join('\n')]),
-          service,
-          translation,
-          limit?.label,
-          limit?.reason,
-          ...issues.map((issue) => issue.title),
-        ]
-          .join('\n')
-          .toLowerCase(),
-      }
-      return detail
+      return describeRule(collection, rule, ruleIndex, groups, earlier)
     }),
   }))
   const rules = collections.flatMap((item) => item.rules)

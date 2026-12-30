@@ -1,5 +1,7 @@
 import type {
   AnalyzerAction,
+  AnalyzerPolicy,
+  ProcessingCollection,
   AnalyzerRule,
   FirewallJsonObject,
   FirewallJsonValue,
@@ -7,7 +9,32 @@ import type {
 } from '#shared/types/firewallAnalyzer'
 import { buildFirewallProcessingPlan, firewallResourceKey } from '#shared/utils/firewallAnalyzer'
 
-import { analyzerAddresses, analyzerProtocols, resourceName } from './analyzerPresentation'
+import type { InspectedRule, PolicyInspection } from './analyzerInspection'
+import { describeRule } from './analyzerInspection'
+import { resourceName } from './analyzerPresentation'
+
+export interface ComparisonSource {
+  name: string
+  snapshot: FirewallSnapshot
+}
+export interface ComparisonPair {
+  left: ComparisonSource
+  right: ComparisonSource
+}
+export type ChangeStatus = 'Added' | 'Changed' | 'Removed'
+
+export interface ComparisonTable extends Pick<PolicyInspection, 'collections' | 'byId' | 'total'> {
+  changes: ConfigurationChange[]
+  resources: ConfigurationChange[]
+  policies: AnalyzerPolicy[]
+  groups: Record<'before' | 'after', FirewallSnapshot['ipGroups']>
+  ruleChanges: Map<AnalyzerRule, ConfigurationChange>
+  collectionChanges: Map<string, ConfigurationChange>
+  groupChanges: Map<string, ConfigurationChange>
+  previousRules: Map<AnalyzerRule, InspectedRule>
+  gaps: { side: string; reasons: string[] }[]
+  unrelated: boolean
+}
 
 interface Item {
   kind: 'Policy' | 'Collection group' | 'Collection' | 'Rule' | 'IP group'
@@ -15,16 +42,22 @@ interface Item {
   resourceId: string
   path: string[]
   fields: FirewallJsonObject
-  ruleOrder?: Map<string, string>
+  ruleOrder?: Set<string>
+  collection?: ProcessingCollection
+  policy?: AnalyzerPolicy
+  parent?: string
+  index?: number
   rule?: AnalyzerRule
   action?: AnalyzerAction
 }
 
-export interface ConfigurationChange extends Omit<Item, 'fields' | 'ruleOrder' | 'rule'> {
+export interface ConfigurationChange extends Pick<
+  Item,
+  'kind' | 'name' | 'path' | 'resourceId' | 'action'
+> {
   key: string
-  status: 'Added' | 'Changed' | 'Removed'
+  status: ChangeStatus
   previousAction?: AnalyzerAction
-  traffic?: string
   fields: {
     label: string
     before: string[]
@@ -79,7 +112,7 @@ function indexSnapshot(snapshot: FirewallSnapshot, children: Map<string, Set<str
     const siblings = children.get(parent) ?? new Set<string>()
     siblings.add(key)
     children.set(parent, siblings)
-    items.set(key, item)
+    items.set(key, { ...item, parent })
     return key
   }
 
@@ -87,12 +120,13 @@ function indexSnapshot(snapshot: FirewallSnapshot, children: Map<string, Set<str
     const resourceId = policy.id
     const policyKey = add({
       kind: 'Policy',
+      policy,
       name: policy.name,
       resourceId,
       path: [],
       fields: { ...policy.settings, basePolicy: policy.basePolicyId },
     })
-    for (const group of policy.groups) {
+    for (const group of policy.groups.toSorted((a, b) => a.priority - b.priority)) {
       const groupKey = add(
         {
           kind: 'Collection group',
@@ -103,12 +137,23 @@ function indexSnapshot(snapshot: FirewallSnapshot, children: Map<string, Set<str
         },
         policyKey,
       )
-      for (const collection of group.collections) {
+      for (const collection of group.collections.toSorted((a, b) => a.priority - b.priority)) {
         const path = [policy.name, group.name]
-        const ruleOrder = new Map<string, string>()
+        const ruleOrder = new Set<string>()
         const collectionKey = add(
           {
             kind: 'Collection',
+            action: collection.action,
+            collection: {
+              ...collection,
+              id: collection.name,
+              policyId: policy.id,
+              policyName: policy.name,
+              groupPriority: group.priority,
+              groupName: group.name,
+              inherited: false,
+              reason: '',
+            },
             name: collection.name,
             path,
             resourceId,
@@ -121,11 +166,12 @@ function indexSnapshot(snapshot: FirewallSnapshot, children: Map<string, Set<str
           },
           groupKey,
         )
-        for (const rule of collection.rules) {
+        for (const [index, rule] of collection.rules.entries()) {
           const ruleKey = add(
             {
               rule,
               kind: 'Rule',
+              index,
               name: rule.name,
               path: [...path, collection.name],
               resourceId,
@@ -134,7 +180,7 @@ function indexSnapshot(snapshot: FirewallSnapshot, children: Map<string, Set<str
             },
             collectionKey,
           )
-          ruleOrder.set(ruleKey, rule.name)
+          ruleOrder.add(ruleKey)
         }
       }
     }
@@ -261,38 +307,11 @@ function objectFields(value: FirewallJsonValue) {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined
 }
 
-function ruleMoves(
-  before: Map<string, string>,
-  after: Map<string, string>,
-): ConfigurationChange['fields'] {
-  // Insertions shift indexes without changing the order of the surviving rules.
-  const surviving = [...before.keys()].filter((key) => after.has(key))
-  const positions = new Map([...after.keys()].map((key, i) => [key, i + 1]))
-  const updated = [...after.keys()].filter((key) => before.has(key))
-  const moved = new Set(surviving.filter((key, i) => updated[i] !== key))
-  return [...before].flatMap(([key, name], i) =>
-    moved.has(key) && positions.get(key) !== i + 1
-      ? [
-          {
-            label: `Rule order · ${name}`,
-            before: [`#${i + 1}`],
-            after: [`#${positions.get(key)}`],
-            order: true,
-          },
-        ]
-      : [],
-  )
-}
-
-function ruleTraffic(rule: AnalyzerRule) {
-  function endpoint(side: 'source' | 'destination') {
-    const endpoints = analyzerAddresses(rule, new Map(), side).flatMap((part) =>
-      part.groupId === undefined ? part.values : [part.label],
-    )
-    const first = endpoints[0] ?? '—'
-    return endpoints.length > 1 ? `${first} and ${endpoints.length - 1} more` : first
-  }
-  return `${endpoint('source')} → ${endpoint('destination')} · ${analyzerProtocols(rule)}`
+function ruleMoves(before: Set<string>, after: Set<string>) {
+  // Ignore insertions and deletions when comparing the relative order of surviving rules.
+  const surviving = [...before].filter((key) => after.has(key))
+  const updated = [...after].filter((key) => before.has(key))
+  return surviving.filter((key, index) => updated[index] !== key)
 }
 
 function* orderedKeys(children: Map<string, Set<string>>, parent = ''): Generator<string> {
@@ -305,42 +324,158 @@ function* orderedKeys(children: Map<string, Set<string>>, parent = ''): Generato
 export function compareConfigurations(
   before: FirewallSnapshot,
   after: FirewallSnapshot,
-): ConfigurationChange[] {
+): ComparisonTable {
   const children = new Map<string, Set<string>>()
-  const original = indexSnapshot(before, children)
+  // Keep the right-hand order and append removed rows under their original parent.
   const updated = indexSnapshot(after, children)
-  const results: ConfigurationChange[] = []
+  const original = indexSnapshot(before, children)
+  const changes = new Map<string, ConfigurationChange>()
+  const beforeGroups = new Map(
+    before.ipGroups.map((group) => [firewallResourceKey(group.id), group]),
+  )
+  const afterGroups = new Map(after.ipGroups.map((group) => [firewallResourceKey(group.id), group]))
+  const baseIds = new Set(
+    [...after.policies, ...before.policies].flatMap((p) =>
+      p.basePolicyId === undefined ? [] : [firewallResourceKey(p.basePolicyId)],
+    ),
+  )
+  const moved = new Set<string>()
+  const table: ComparisonTable = {
+    total: 0,
+    collections: [],
+    byId: new Map(),
+    policies: [],
+    groups: { before: before.ipGroups, after: after.ipGroups },
+    changes: [],
+    resources: [],
+    ruleChanges: new Map(),
+    collectionChanges: new Map(),
+    groupChanges: new Map(),
+    previousRules: new Map(),
+    gaps: [
+      { side: 'Left', reasons: configurationGaps(before) },
+      { side: 'Right', reasons: configurationGaps(after) },
+    ].filter((side) => side.reasons.length),
+    unrelated: !after.policies.some((p) =>
+      before.policies.some((q) => firewallResourceKey(p.id) === firewallResourceKey(q.id)),
+    ),
+  }
   for (const key of orderedKeys(children)) {
     const a = original.get(key)
     const b = updated.get(key)
     const item = b ?? a
-    const fields = fieldChanges(a?.fields ?? {}, b?.fields ?? {})
-    if (a?.ruleOrder && b?.ruleOrder) {
-      fields.push(...ruleMoves(a.ruleOrder, b.ruleOrder))
-    }
-    if (!item || (a && b && fields.length === 0)) {
+    if (!item) {
       continue
     }
-    let status: ConfigurationChange['status'] = 'Changed'
-    if (!a) {
-      status = 'Added'
-    } else if (!b) {
-      status = 'Removed'
+    const fields = fieldChanges(a?.fields ?? {}, b?.fields ?? {})
+    if (a?.ruleOrder && b?.ruleOrder) {
+      for (const rule of ruleMoves(a.ruleOrder, b.ruleOrder)) {
+        moved.add(rule)
+      }
     }
-    results.push({
-      key,
-      kind: item.kind,
-      name: item.name,
-      resourceId: item.resourceId,
-      path: item.path,
-      status,
-      action: item.action,
-      previousAction: a && b && a.action !== b.action ? a.action : undefined,
-      traffic: item.rule && status !== 'Changed' ? ruleTraffic(item.rule) : undefined,
-      fields,
-    })
+    if (moved.has(key) && a?.index !== undefined && b?.index !== undefined && a.index !== b.index) {
+      fields.push({
+        label: 'Rule order',
+        before: [`#${a.index + 1}`],
+        after: [`#${b.index + 1}`],
+        order: true,
+      })
+    }
+    if (item.rule && a?.action && b?.action && a.action !== b.action) {
+      fields.unshift({ label: 'Action', before: [a.action], after: [b.action] })
+    }
+    let change: ConfigurationChange | undefined
+    if (!a || !b || fields.length > 0) {
+      let status: ChangeStatus = 'Changed'
+      if (!a) {
+        status = 'Added'
+      } else if (!b) {
+        status = 'Removed'
+      }
+      change = {
+        key,
+        kind: item.kind,
+        name: item.name,
+        resourceId: item.resourceId,
+        path: item.path,
+        status,
+        action: item.action,
+        previousAction: a && b && a.action !== b.action ? a.action : undefined,
+        fields,
+      }
+      changes.set(key, change)
+      table.changes.push(change)
+      if (
+        item.kind === 'Policy' ||
+        item.kind === 'IP group' ||
+        (item.kind === 'Collection group' && !children.has(key))
+      ) {
+        table.resources.push(change)
+      }
+    }
+    if (item.policy) {
+      table.policies.push(item.policy)
+    }
+    if (item.collection) {
+      const collection = {
+        ...item.collection,
+        id: key,
+        inherited: baseIds.has(firewallResourceKey(item.resourceId)),
+      }
+      const row = {
+        collection,
+        ordinal: table.collections.length + 1,
+        rules: [],
+        searchText: [
+          ...item.path,
+          item.name,
+          item.resourceId,
+          collection.action,
+          collection.ruleType,
+          a?.collection?.action,
+          a?.collection?.priority,
+          b?.collection?.priority,
+          a?.collection?.groupPriority,
+          b?.collection?.groupPriority,
+        ]
+          .join('\n')
+          .toLowerCase(),
+      }
+      table.byId.set(key, row)
+      table.collections.push(row)
+      if (change) {
+        table.collectionChanges.set(key, change)
+      }
+      const group = changes.get(item.parent ?? '')
+      if (group) {
+        table.groupChanges.set(key, group)
+      }
+    }
+    const row = table.byId.get(item.parent ?? '')
+    if (item.rule && row) {
+      const detail = describeRule(
+        row.collection,
+        item.rule,
+        item.index ?? 0,
+        b ? afterGroups : beforeGroups,
+      )
+      if (a?.rule && b) {
+        const previous = describeRule(row.collection, a.rule, a.index ?? 0, beforeGroups)
+        table.previousRules.set(item.rule, previous)
+        detail.searchText += `\n${previous.searchText}`
+      }
+      if (change) {
+        table.ruleChanges.set(item.rule, change)
+        detail.searchText += `\n${change.fields
+          .flatMap((f) => [f.label].concat(f.before, f.after))
+          .join('\n')
+          .toLowerCase()}`
+      }
+      row.rules.push(detail)
+      table.total += 1
+    }
   }
-  return results
+  return table
 }
 
 export function configurationGaps(snapshot: FirewallSnapshot): string[] {

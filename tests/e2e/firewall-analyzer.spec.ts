@@ -2494,7 +2494,11 @@ test('configures and copies readable Cloud Shell commands from an accessible mod
   await page.keyboard.press('Escape')
 })
 
-test('compares independent JSON snapshots without replacing the active connection', async ({
+function comparisonFile(name: string, json: string) {
+  return { name, mimeType: 'application/json', buffer: Buffer.from(json) }
+}
+
+test('compares independent JSON snapshots in Rules without replacing the active connection', async ({
   page,
 }) => {
   await page.goto('/firewall-analyzer')
@@ -2509,59 +2513,97 @@ test('compares independent JSON snapshots without replacing the active connectio
   const dialog = page.getByRole('dialog', { name: 'Compare configurations' })
   const [picker] = await Promise.all([
     page.waitForEvent('filechooser'),
-    dialog.getByRole('button', { name: 'Choose JSON file' }).click(),
+    dialog.getByRole('button', { name: 'Choose file' }).click(),
   ])
-  await picker.setFiles({
-    name: 'updated.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(updated),
-  })
-  const results = dialog.getByRole('region', { name: 'Configuration changes' })
-  await expect(results.getByText('block-shell', { exact: true })).toBeVisible()
-  await dialog.getByRole('button', { name: '1 Removed' }).click()
-  await expect(results.getByText('deny-ssh', { exact: true })).toBeVisible()
-  await expect(results.getByText('block-shell', { exact: true })).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'Swap before and after' }).click()
-  const restore = dialog.getByRole('button', { name: 'Use active configuration as Before' })
-  await expect(restore).toHaveCount(0)
-  await dialog.getByRole('searchbox').fill('9443')
-  await expect(results.locator('summary:visible')).toHaveCount(1)
-  await results.locator('summary:visible').click()
-  await expect(results.getByRole('cell')).toContainText(['−9443', '+8443'])
-  await page.setViewportSize({ width: 320, height: 740 })
-  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  await dialog
-    .getByLabel('Comparison JSON file')
-    .setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') })
-  await expect(dialog.getByRole('alert')).toContainText('previous comparison')
-  await expect(results.getByText('https-inbound', { exact: true })).toBeVisible()
-  const [replacement] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    dialog.getByRole('button', { name: 'Replace After JSON' }).click(),
-  ])
-  await replacement.setFiles({
-    name: 'more-clients.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(updated.replace('"10.20.0.0/24"', '"10.20.0.0/24","192.0.2.99"')),
-  })
-  await expect(results.locator('summary:visible')).toHaveCount(1)
-  await results.locator('summary:visible').click()
-  await expect(results.getByText('None removed')).toBeVisible()
-  await expect(results.getByText('192.0.2.99', { exact: true })).toBeVisible()
-  await results.getByText('1 unchanged').click()
-  await expect(results.getByText('10.20.0.0/24')).toBeVisible()
-  await dialog.getByRole('button', { name: 'Remove After file' }).click()
-  await restore.click()
-  await dialog.getByText('Paste JSON instead').click()
-  await dialog.getByLabel('Comparison JSON text').fill(original)
+  await picker.setFiles(comparisonFile('updated.json', updated))
+  await expect(dialog.getByText('updated.json')).toBeVisible()
+  await expect(dialog.getByRole('table')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Compare', exact: true }).click()
-  await expect(dialog.getByText('No configuration changes')).toBeVisible()
-  await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+  const table = page.getByRole('region', { name: 'Configuration comparison' })
+  await expect(table.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible()
+  await expect(table.getByRole('listitem', { name: 'block-shell' })).toHaveAttribute(
+    'data-change',
+    'Added',
+  )
+  await expect(table.getByRole('listitem', { name: 'deny-ssh' })).toHaveAttribute(
+    'data-change',
+    'Removed',
+  )
+  await expect(table.getByText('deny-private-https', { exact: true })).toBeVisible()
+  await table.getByRole('button', { name: 'Removed 1' }).click()
+  await expect(table.getByText('deny-ssh', { exact: true })).toBeVisible()
+  await expect(table.getByText('block-shell', { exact: true })).toHaveCount(0)
+  const edit = page.getByRole('button', { name: 'Edit comparison' })
+  await edit.click()
+  await dialog.getByRole('button', { name: 'Swap left and right' }).click()
+  await dialog.getByRole('button', { name: 'Apply changes' }).click()
+  await expect(table.getByRole('listitem', { name: 'block-shell' })).toHaveAttribute(
+    'data-change',
+    'Removed',
+  )
+  await table.getByRole('textbox', { name: 'Find a collection or rule' }).fill('9443')
+  await table.getByRole('button', { name: 'https-inbound' }).click()
+  await expect(table.getByRole('cell')).toContainText(['−9443', '+8443'])
+  await page.setViewportSize({ width: 320, height: 740 })
+  expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await edit.click()
+  await dialog.getByLabel('Right JSON file').setInputFiles(comparisonFile('bad.json', '{'))
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Apply changes' })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(table.getByRole('cell')).toContainText(['−9443', '+8443'])
+  await edit.click()
+  await dialog.getByRole('button', { name: 'Discard right configuration' }).click()
+  await expect(dialog.getByRole('button', { name: 'Apply changes' })).toBeDisabled()
+  await dialog
+    .getByLabel('Right JSON file')
+    .setInputFiles(
+      comparisonFile(
+        'more-clients.json',
+        updated.replace('"10.20.0.0/24"', '"10.20.0.0/24","192.0.2.99"'),
+      ),
+    )
+  await dialog.getByRole('button', { name: 'Apply changes' }).click()
+  await table
+    .getByRole('region', { name: 'Configuration changes' })
+    .getByText('workload-clients', { exact: true })
+    .click()
+  await expect(table.getByText('None removed')).toBeVisible()
+  await expect(table.getByText('192.0.2.99', { exact: true })).toBeVisible()
+  await table.getByText('1 unchanged').click()
+  await expect(table.getByText('10.20.0.0/24', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Exit comparison' }).click()
   await expectRetainedConnection(page)
   await expect(page.getByRole('status')).toContainText('allow-private-service')
-  await page.getByRole('button', { name: 'Import another configuration' }).click()
-  await page.getByRole('button', { name: 'Use example' }).click()
-  await launch.click()
-  await expect(dialog.getByRole('button', { name: 'Choose JSON file' })).toBeVisible()
+})
+
+test('starts with two independent slots and keeps the full table for identical files', async ({
+  page,
+}) => {
+  await page.goto('/firewall-analyzer')
+  await page.getByRole('button', { name: 'Compare configurations' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Compare configurations' })
+  const original = JSON.stringify(FIREWALL_ANALYZER_EXAMPLE)
+  await dialog.getByLabel('Left JSON file').setInputFiles(comparisonFile('original.json', original))
+  await dialog.getByLabel('Right JSON file').setInputFiles(comparisonFile('copy.json', original))
+  await dialog.getByRole('button', { name: 'Discard left configuration' }).click()
+  await expect(dialog.getByText('copy.json')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Compare', exact: true })).toBeDisabled()
+  await dialog
+    .getByRole('region', { name: 'Left configuration' })
+    .getByRole('button', { name: 'Paste JSON' })
+    .click()
+  await dialog.getByLabel('Left JSON text').fill(original)
+  await dialog.getByRole('button', { name: 'Use JSON' }).click()
+  await dialog.getByRole('button', { name: 'Compare', exact: true }).click()
+  const table = page.getByRole('region', { name: 'Configuration comparison' })
+  await expect(table.getByText('No configuration changes')).toBeVisible()
+  await expect(table.locator('[data-collection-id]')).toHaveCount(6)
+  await table.getByText('deny-private-https', { exact: true }).click()
+  await expect(table.getByText('deny-private-service', { exact: true })).toBeVisible()
+  await table.getByRole('button', { name: 'Collapse all policy groups' }).click()
+  await expect(table.getByText('deny-private-service', { exact: true })).toBeHidden()
+  await page.getByRole('button', { name: 'Exit comparison' }).click()
+  await expect(page.getByRole('button', { name: 'Use example' })).toBeVisible()
 })

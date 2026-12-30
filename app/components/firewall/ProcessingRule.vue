@@ -3,11 +3,13 @@ import type { FirewallSimulationResult, SimulationTraceEntry } from '#shared/typ
 import type { InspectedRule, PolicyInspection } from '~/utils/analyzerInspection'
 import { needsReview } from '~/utils/analyzerInspection'
 import { addressSummary, analyzerReason, ANALYZER_TRACE_LABELS } from '~/utils/analyzerPresentation'
+import type { ComparisonTable } from '~/utils/firewallComparison'
 import type { RulePointer } from '~/utils/firewallCoverage'
 import type { FlowOrigin } from '~/utils/trafficView'
 
 const props = defineProps<{
   detail: InspectedRule
+  comparison?: ComparisonTable
   flowOrigin?: FlowOrigin
   collections: PolicyInspection['byId']
   entry?: SimulationTraceEntry
@@ -18,6 +20,7 @@ const props = defineProps<{
 }>()
 defineEmits<{ inspect: [target: RulePointer, origin?: FlowOrigin] }>()
 const summaryId = useId()
+const change = computed(() => props.comparison?.ruleChanges.get(props.detail.rule))
 const expanded = ref(false)
 const jsonOpen = ref(false)
 const mainFinding = computed(
@@ -45,6 +48,7 @@ const traceTone = computed(() => {
     tabindex="-1"
     :aria-label="detail.rule.name"
     :data-rule-index="detail.ruleIndex"
+    :data-change="change?.status"
     class="processing-rule wrap-anywhere"
   >
     <div v-if="compact" class="rule-summary">
@@ -59,10 +63,14 @@ const traceTone = computed(() => {
           :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
           class="size-4 text-muted"
         />
-        <span class="text-xs text-muted">{{ detail.ruleIndex + 1 }}.</span>
-        <strong :class="expanded ? 'col-start-3 col-end-[-1]' : 'truncate'">{{
-          detail.rule.name
-        }}</strong>
+        <span class="text-xs text-muted"
+          ><template v-if="change?.status === 'Removed'">−</template
+          ><template v-else>{{ detail.ruleIndex + 1 }}.</template></span
+        >
+        <strong :class="expanded ? 'col-start-3 col-end-[-1]' : 'truncate'">
+          {{ detail.rule.name }}
+          <FirewallChangeLabel v-if="change && expanded" class="ml-2" :status="change.status" />
+        </strong>
       </button>
       <span v-if="!expanded" :id="summaryId" class="rule-fields">
         <span
@@ -80,7 +88,17 @@ const traceTone = computed(() => {
           <span v-else class="truncate">{{ addressSummary(parts) }}</span>
         </span>
         <span class="truncate font-mono text-xs">{{ detail.service }}</span>
-        <span v-if="result || mainFinding || detail.limit" class="grid gap-1 text-xs text-muted">
+        <span v-if="change" class="flex flex-col items-start text-xs">
+          <FirewallChangeLabel :status="change.status" />
+          <span v-if="change.status === 'Changed'" class="font-normal text-muted">
+            {{ change.fields[0]?.label
+            }}<template v-if="change.fields.length > 1"> +{{ change.fields.length - 1 }}</template>
+          </span>
+        </span>
+        <span
+          v-else-if="result || mainFinding || detail.limit"
+          class="grid gap-1 text-xs text-muted"
+        >
           <FirewallFindingLabel v-if="mainFinding" :finding="mainFinding" />
           <span v-else-if="detail.limit">{{ detail.limit.label }} </span>
           <AppStatusLabel
@@ -143,6 +161,11 @@ const traceTone = computed(() => {
           · {{ detail.limit.reason }}</span
         >
       </p>
+      <FirewallComparisonFields
+        v-if="comparison && change?.status === 'Changed'"
+        :change="change"
+        :groups="comparison.groups"
+      />
       <dl
         class="grid gap-3 border-t border-default pt-2 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.65fr)]"
       >

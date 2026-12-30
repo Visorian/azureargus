@@ -9,13 +9,20 @@ import type {
 import { addressRange } from '#shared/utils/firewallAnalyzer'
 import { ruleContainsTarget } from '~/utils/analyzerInspection'
 import type { PolicyInspection } from '~/utils/analyzerInspection'
+import type { ComparisonTable, ConfigurationChange } from '~/utils/firewallComparison'
 
-type Rows = PolicyInspection['collections']
+type Rows = (PolicyInspection['collections'][number] & {
+  change?: ConfigurationChange
+  groupChange?: ConfigurationChange
+  ruleChanges: number
+})[]
 interface PolicyGroup {
   id: string
   ordinal: number
   first: ProcessingCollection
   rows: Rows
+  change?: ConfigurationChange
+  changedRules: number
 }
 
 function groupId(collection: ProcessingCollection) {
@@ -30,8 +37,16 @@ function policyGroups(rows: Rows) {
     const previous = groups.at(-1)
     if (previous?.id === id) {
       previous.rows.push(row)
+      previous.changedRules += row.ruleChanges
     } else {
-      groups.push({ id, ordinal: row.ordinal, first: collection, rows: [row] })
+      groups.push({
+        id,
+        ordinal: row.ordinal,
+        first: collection,
+        rows: [row],
+        change: row.groupChange,
+        changedRules: row.ruleChanges,
+      })
     }
   }
   return groups
@@ -49,6 +64,7 @@ interface AnalyzerProcessing {
   filtered: ComputedRef<boolean>
   ruleCount: ComputedRef<number>
   visibleCollections: ComputedRef<Rows>
+  resources: ComputedRef<ConfigurationChange[]>
   sections: ComputedRef<{ type: AnalyzerRuleType; count: number; groups: PolicyGroup[] }[]>
   groupsExpanded: ComputedRef<boolean>
   isGroupOpen: (id: string) => boolean
@@ -62,7 +78,7 @@ interface AnalyzerProcessing {
   setCollectionOpen: (id: string, open: boolean) => void
 }
 export function useAnalyzerProcessing(
-  getInspection: () => PolicyInspection,
+  getInspection: () => PolicyInspection | ComparisonTable,
   getResult: () => FirewallSimulationResult | null,
 ): AnalyzerProcessing {
   const afterCollectionsOpen = ref(false)
@@ -99,28 +115,71 @@ export function useAnalyzerProcessing(
   function traceFor(id: string, index: number) {
     return traceByCollection.value.get(id)?.[index]
   }
+  const comparison = computed(() => {
+    const table = getInspection()
+    return 'changes' in table ? table : undefined
+  })
+  function matchesStatus(change?: ConfigurationChange) {
+    return (
+      view.value === 'all' ||
+      change?.status === view.value ||
+      (view.value === 'changes' && Boolean(change))
+    )
+  }
+  const resources = computed(
+    () =>
+      comparison.value?.resources.filter((change) => {
+        if (
+          !matchesStatus(change) ||
+          action.value !== 'all' ||
+          (policy.value !== 'all' && policy.value !== change.resourceId)
+        ) {
+          return false
+        }
+        const text = [
+          change.name,
+          ...change.path,
+          change.resourceId,
+          change.kind,
+          ...change.fields.flatMap((f) => [f.label].concat(f.before, f.after, f.common ?? [])),
+        ]
+          .join('\n')
+          .toLowerCase()
+        return terms.value.every((term) => text.includes(term))
+      }) ?? [],
+  )
   const visibleCollections = computed(() => {
     return getInspection().collections.flatMap((item) => {
       const { collection } = item
+      const diff = comparison.value
+      const collectionChange = diff?.collectionChanges.get(collection.id)
+      const groupChange = diff?.groupChanges.get(collection.id)
       if (
         (policy.value !== 'all' && policy.value !== collection.policyId) ||
-        (action.value !== 'all' && action.value !== collection.action)
+        (action.value !== 'all' &&
+          action.value !== collection.action &&
+          action.value !== collectionChange?.previousAction)
       ) {
         return []
       }
       const rules = item.rules.filter((detail) => {
+        if (diff && !matchesStatus(diff.ruleChanges.get(detail.rule))) {
+          return false
+        }
+        const previous = diff?.previousRules.get(detail.rule)
         if (
           !terms.value.every(
             (term) =>
               item.searchText.includes(term) ||
               detail.searchText.includes(term) ||
-              ruleContainsTarget(detail, term, includeAny.value),
+              ruleContainsTarget(detail, term, includeAny.value) ||
+              (previous !== undefined && ruleContainsTarget(previous, term, includeAny.value)),
           )
         ) {
           return false
         }
         const current = view.value
-        if (current === 'all') {
+        if (diff || current === 'all') {
           return true
         }
         if (current === 'review') {
@@ -141,7 +200,16 @@ export function useAnalyzerProcessing(
         }
         return entry?.status === current
       })
-      return rules.length > 0 || !filtered.value ? [{ ...item, rules }] : []
+      const parentMatch =
+        diff !== undefined &&
+        (matchesStatus(collectionChange) || matchesStatus(groupChange)) &&
+        terms.value.every((term) => item.searchText.includes(term)) &&
+        (view.value !== 'all' || item.rules.length === 0)
+      if (rules.length === 0 && filtered.value && !parentMatch) {
+        return []
+      }
+      const ruleChanges = diff ? rules.filter(({ rule }) => diff.ruleChanges.has(rule)).length : 0
+      return [{ ...item, rules, change: collectionChange, groupChange, ruleChanges }]
     })
   })
   const sections = computed(() =>
@@ -210,6 +278,17 @@ export function useAnalyzerProcessing(
     if (collapsed.value.has(id)) {
       return false
     }
+    const diff = comparison.value
+    if (diff && !filtered.value) {
+      const row = diff.byId.get(id)
+      if (
+        row &&
+        row.rules.length <= 15 &&
+        row.rules.some(({ rule }) => diff.ruleChanges.has(rule))
+      ) {
+        return true
+      }
+    }
     if (filtered.value && !compactMatches.value) {
       return true
     }
@@ -268,6 +347,7 @@ export function useAnalyzerProcessing(
     filtered,
     ruleCount,
     visibleCollections,
+    resources,
     sections,
     groupsExpanded,
     isGroupOpen,

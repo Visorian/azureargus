@@ -5,6 +5,8 @@ import type { FirewallSnapshot, AnalyzerTraffic } from '#shared/types/firewallAn
 import { buildFirewallProcessingPlan } from '#shared/utils/firewallAnalyzer'
 import type { GroupPath } from '~/utils/analyzerGroups'
 import { inspectPolicy } from '~/utils/analyzerInspection'
+import { compareConfigurations } from '~/utils/firewallComparison'
+import type { ComparisonPair, ComparisonSource } from '~/utils/firewallComparison'
 import type { RulePointer } from '~/utils/firewallCoverage'
 
 defineOptions({ name: 'FirewallAnalyzerPage' })
@@ -45,6 +47,15 @@ const {
   simulate: evaluate,
   downloadSnapshot,
 } = useFirewallAnalyzer()
+const activeSource = computed<ComparisonSource | undefined>(() =>
+  snapshot.value ? { name: sourceLabel.value, snapshot: snapshot.value } : undefined,
+)
+const pair = shallowRef<ComparisonPair>()
+const configComparison = computed(() =>
+  pair.value
+    ? compareConfigurations(pair.value.left.snapshot, pair.value.right.snapshot)
+    : undefined,
+)
 const selectedPolicy = computed(() =>
   policyOptions.value.find(({ value }) => value === policyId.value),
 )
@@ -119,6 +130,10 @@ const resultPanel = useTemplateRef<{ focus: () => void }>('resultPanel')
 const incompleteHeading = useTemplateRef<HTMLHeadingElement>('incompleteHeading')
 const configurationToggle = useTemplateRef<{ $el: HTMLButtonElement }>('configurationToggle')
 const viewport = useTemplateRef<HTMLDivElement>('viewport')
+function setPair(value?: ComparisonPair) {
+  pair.value = value
+  viewport.value?.scrollTo({ top: 0, behavior: 'instant' })
+}
 let savedScrollTop = 0
 onBeforeRouteLeave(() => {
   savedScrollTop = viewport.value?.scrollTop ?? 0
@@ -142,6 +157,7 @@ function backToTest() {
   viewport.value?.scrollTo({ top: 0, behavior: 'instant' })
 }
 async function loadSnapshot(value: FirewallSnapshot, label: string, preset?: AnalyzerTraffic) {
+  pair.value = undefined
   setSnapshot(value, label, preset)
   historyOpen.value = recent.value.length > 0
   await nextTick()
@@ -223,18 +239,44 @@ async function hideImportOptions() {
     ref="viewport"
     class="firewall-analyzer touch-fields relative h-full overflow-y-auto bg-default text-default"
   >
-    <div class="analyzer-page" :class="{ 'import-open': sourceOpen && !snapshot }">
+    <div class="analyzer-page" :class="{ 'import-open': sourceOpen && !snapshot && !pair }">
       <header class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0 flex-1">
           <h1 class="text-xl font-semibold tracking-tight">Rule analyzer</h1>
-          <p v-if="snapshot" class="mt-0.5 text-sm wrap-anywhere text-muted">{{ sourceLabel }}</p>
+          <div
+            v-if="pair"
+            class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm wrap-anywhere"
+            aria-label="Comparison order"
+            role="group"
+          >
+            <span class="min-w-0"
+              ><span class="text-xs text-muted">Left · </span>{{ pair.left.name }}</span
+            >
+            <UIcon name="i-lucide-arrow-right" class="size-4 shrink-0 text-muted max-sm:hidden" />
+            <span class="min-w-0"
+              ><span class="text-xs text-muted">Right · </span>{{ pair.right.name }}</span
+            >
+          </div>
+          <p v-else-if="snapshot" class="mt-0.5 text-sm wrap-anywhere text-muted">
+            {{ sourceLabel }}
+          </p>
           <p v-else class="mt-1 text-sm text-muted">
             Azure Firewall · Offline simulation · No traffic sent
           </p>
         </div>
-        <div v-if="snapshot" class="grid w-full grid-cols-[1fr_1fr_auto] gap-2 sm:flex sm:w-auto">
-          <FirewallComparisonModal :snapshot="snapshot" :source-label="sourceLabel" />
+        <div class="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:grow">
+          <FirewallComparisonModal :active="activeSource" :pair="pair" @apply="setPair" />
           <UButton
+            v-if="pair"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-x"
+            class="justify-center"
+            @click="setPair()"
+            >Exit comparison</UButton
+          >
+          <UButton
+            v-if="snapshot && !pair"
             ref="configurationToggle"
             class="max-sm:justify-center"
             color="neutral"
@@ -251,6 +293,7 @@ async function hideImportOptions() {
             }}</span>
           </UButton>
           <UButton
+            v-if="snapshot && !pair"
             class="max-sm:justify-center"
             icon="i-lucide-download"
             variant="ghost"
@@ -262,7 +305,7 @@ async function hideImportOptions() {
         </div>
       </header>
 
-      <section v-show="sourceOpen" class="analyzer-import" aria-label="Configuration">
+      <section v-show="sourceOpen && !pair" class="analyzer-import" aria-label="Configuration">
         <h2 class="analyzer-section-title">
           {{ snapshot ? 'Change configuration' : 'Load a configuration' }}
         </h2>
@@ -274,7 +317,7 @@ async function hideImportOptions() {
           />
         </div>
       </section>
-      <template v-if="snapshot">
+      <template v-if="snapshot && !pair">
         <section
           v-if="configurationIssues.length"
           aria-labelledby="incomplete-heading"
@@ -766,32 +809,67 @@ async function hideImportOptions() {
             </div>
           </div>
         </section>
-        <template v-if="plan && inspection">
-          <FirewallConfigurationChecks
-            :inspection="inspection"
-            :incomplete="configurationIssues.length > 0"
-            @inspect="inspect"
-            @filter="processingList?.showRules($event)"
-          />
-          <section
-            aria-label="Effective processing order"
-            class="analyzer-section min-w-0 space-y-3"
-          >
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="analyzer-section-title">Rules</h2>
-              <FirewallProcessingHelp />
-              <FirewallIpGroups v-if="snapshot.ipGroups.length" :groups="snapshot.ipGroups" />
-            </div>
-            <FirewallProcessingList
-              ref="processingList"
-              :inspection="inspection"
-              :plan="plan"
-              :result="result"
-              @back="backToTest"
-            />
-          </section>
-        </template>
+
+        <FirewallConfigurationChecks
+          v-if="plan && inspection"
+          :inspection="inspection"
+          :incomplete="configurationIssues.length > 0"
+          @inspect="inspect"
+          @filter="processingList?.showRules($event)"
+        />
       </template>
+      <section
+        v-if="configComparison || (plan && inspection)"
+        :aria-label="pair ? 'Configuration comparison' : 'Effective processing order'"
+        class="analyzer-section min-w-0 space-y-3"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="analyzer-section-title">Rules</h2>
+          <span v-if="configComparison" class="text-xs text-muted"
+            >{{ configComparison.policies.length }}
+            {{ configComparison.policies.length === 1 ? 'policy' : 'policies' }} · Left →
+            Right</span
+          >
+          <template v-else>
+            <FirewallProcessingHelp />
+            <FirewallIpGroups v-if="snapshot?.ipGroups.length" :groups="snapshot.ipGroups" />
+          </template>
+        </div>
+        <template v-if="configComparison">
+          <AppNotice
+            v-if="configComparison.unrelated"
+            tone="warning"
+            title="No matching policy IDs"
+            description="Policies in different Azure resources appear as removals and additions."
+          />
+          <AppNotice
+            v-if="configComparison.gaps.length"
+            tone="warning"
+            title="Incomplete configuration"
+            description="Missing resources can appear as additions or removals."
+          >
+            <AppDisclosure
+              v-for="gap in configComparison.gaps"
+              :key="gap.side"
+              class="compact-disclosure wrap-anywhere"
+              :title="`${gap.side} · ${gap.reasons.length} ${gap.reasons.length === 1 ? 'issue' : 'issues'}`"
+            >
+              <ul class="space-y-1">
+                <li v-for="reason in gap.reasons" :key="reason">{{ reason }}</li>
+              </ul>
+            </AppDisclosure>
+          </AppNotice>
+          <FirewallProcessingList :inspection="configComparison" :result="null" />
+        </template>
+        <FirewallProcessingList
+          v-else-if="plan && inspection"
+          ref="processingList"
+          :inspection="inspection"
+          :plan="plan"
+          :result="result"
+          @back="backToTest"
+        />
+      </section>
     </div>
   </div>
 </template>

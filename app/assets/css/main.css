@@ -732,6 +732,43 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   padding: 8px 0;
   overflow-wrap: anywhere;
 }
+.compare-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding-inline: 9px;
+  border-radius: var(--ui-radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--ui-text);
+}
+.compare-filter:hover {
+  background: var(--ui-bg-muted);
+}
+.compare-filter[aria-pressed='true'] {
+  border-color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 6%, var(--ui-bg));
+}
+.compare-filter:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+[data-change='Added'] {
+  --change-color: var(--ui-success);
+}
+[data-change='Changed'] {
+  --change-color: var(--ui-primary);
+}
+[data-change='Removed'] {
+  --change-color: var(--ui-error);
+}
+.processing-rule[data-change],
+.processing-stage [data-collection-id][data-change] > summary {
+  background: color-mix(in srgb, var(--change-color) 5%, var(--ui-bg));
+  box-shadow: inset 3px 0 var(--change-color);
+}
 .processing-toolbar {
   background: var(--ui-bg);
   padding-block: 8px;
