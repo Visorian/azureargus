@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FirewallSnapshot } from '#shared/types/firewallAnalyzer'
-import { parseFirewallSnapshot } from '#shared/utils/firewallAnalyzer'
-import { compareConfigurations, hasMissingResources } from '~/utils/firewallComparison'
+import { firewallResourceKey, parseFirewallSnapshot } from '#shared/utils/firewallAnalyzer'
+import { compareConfigurations, configurationGaps } from '~/utils/firewallComparison'
 
 const props = defineProps<{ snapshot: FirewallSnapshot; sourceLabel: string }>()
 const open = ref(false)
@@ -9,48 +9,81 @@ const dragging = ref(false)
 const loading = ref(false)
 const error = ref('')
 const pasted = ref('')
-const second = shallowRef<{ name: string; snapshot: FirewallSnapshot }>()
-const reversed = ref(false)
+interface Source {
+  name: string
+  snapshot: FirewallSnapshot
+}
+type Side = 'Before' | 'After'
+function active() {
+  return { name: props.sourceLabel, snapshot: props.snapshot }
+}
+const before = shallowRef<Source>(active())
+const after = shallowRef<Source>()
+const beforeInput = useTemplateRef<HTMLInputElement>('beforeInput')
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 const picker = useTemplateRef<{ $el: HTMLButtonElement }>('picker')
 const resultsHeading = useTemplateRef<HTMLElement>('resultsHeading')
 let generation = 0
 
-const files = computed(() => {
-  const first = { name: props.sourceLabel, snapshot: props.snapshot }
-  const pair = reversed.value ? [second.value, first] : [first, second.value]
-  return pair.map((file, i) => ({
-    side: i === 0 ? 'Before' : 'After',
-    name: file?.name,
-    partial: file && hasMissingResources(file.snapshot),
-  }))
+const files = computed(
+  () =>
+    [
+      { side: 'Before', source: before.value },
+      { side: 'After', source: after.value },
+    ] as const,
+)
+const changes = computed(() =>
+  after.value ? compareConfigurations(before.value.snapshot, after.value.snapshot) : [],
+)
+const groups = computed(() => ({
+  before: before.value.snapshot.ipGroups,
+  after: after.value?.snapshot.ipGroups ?? [],
+}))
+const partial = computed(() =>
+  files.value.flatMap(({ side, source }) => {
+    const gaps = source ? configurationGaps(source.snapshot) : []
+    return gaps.length > 0 ? [{ side, gaps }] : []
+  }),
+)
+const unrelated = computed(() => {
+  const policies = new Set(
+    before.value.snapshot.policies.map((policy) => firewallResourceKey(policy.id)),
+  )
+  return (
+    after.value &&
+    !after.value.snapshot.policies.some((policy) => policies.has(firewallResourceKey(policy.id)))
+  )
 })
-const changes = computed(() => {
-  const other = second.value?.snapshot
-  if (!other) {
-    return []
-  }
-  return reversed.value
-    ? compareConfigurations(other, props.snapshot)
-    : compareConfigurations(props.snapshot, other)
-})
-const groups = computed(() => {
-  const first = props.snapshot.ipGroups
-  const other = second.value?.snapshot.ipGroups ?? []
-  return reversed.value ? { before: other, after: first } : { before: first, after: other }
-})
-const partial = computed(() => files.value.filter((file) => file.partial).map((file) => file.side))
 
-function reset() {
+function swap() {
+  if (after.value) {
+    const current = before.value
+    before.value = after.value
+    after.value = current
+    error.value = ''
+  }
+}
+
+function useActive() {
+  before.value = active()
+  error.value = ''
+}
+
+function resetAfter() {
   generation += 1
   loading.value = false
   error.value = ''
   dragging.value = false
   pasted.value = ''
-  second.value = undefined
-  reversed.value = false
+  after.value = undefined
 }
-watch(() => props.snapshot, reset)
+watch(
+  () => props.snapshot,
+  () => {
+    before.value = active()
+    resetAfter()
+  },
+)
 watch(open, (shown) => {
   if (!shown) {
     generation += 1
@@ -65,12 +98,12 @@ onDeactivated(() => {
 })
 
 async function clearComparison() {
-  reset()
+  resetAfter()
   await nextTick()
   picker.value?.$el.focus()
 }
 
-async function compare(file?: File) {
+async function compare(side: Side, file?: File) {
   const request = ++generation
   error.value = ''
   loading.value = true
@@ -80,9 +113,13 @@ async function compare(file?: File) {
       return
     }
     const snapshot = parseFirewallSnapshot(input)
-    second.value = { snapshot, name: file?.name ?? 'Pasted JSON' }
-    pasted.value = ''
-    reversed.value = false
+    const source = { snapshot, name: file?.name ?? 'Pasted JSON' }
+    if (side === 'Before') {
+      before.value = source
+    } else {
+      after.value = source
+      pasted.value = ''
+    }
     await nextTick()
     resultsHeading.value?.focus({ preventScroll: true })
   } catch (error_: unknown) {
@@ -96,15 +133,16 @@ async function compare(file?: File) {
   }
 }
 
-function chooseFile(selection: FileList | null) {
+function chooseFile(side: Side, selection: FileList | null) {
   dragging.value = false
   if (selection && selection.length > 1) {
     error.value = 'Choose a single configuration file.'
   } else if (selection?.[0]) {
-    void compare(selection[0])
+    void compare(side, selection[0])
   }
-  if (fileInput.value) {
-    fileInput.value.value = ''
+  const input = side === 'Before' ? beforeInput.value : fileInput.value
+  if (input) {
+    input.value = ''
   }
 }
 </script>
@@ -115,28 +153,34 @@ function chooseFile(selection: FileList | null) {
     title="Compare configurations"
     description="All policies and IP groups · Local only"
     :ui="{
-      content: second ? 'max-w-5xl' : 'max-w-xl',
-      body: changes.length
-        ? 'touch-fields h-[min(42rem,75dvh)] p-0 sm:p-0'
-        : 'touch-fields p-0 sm:p-0',
+      content: [after ? 'max-w-5xl' : 'max-w-xl', changes.length && 'h-[min(48rem,92dvh)]'],
+      body: 'touch-fields p-0 sm:p-0',
     }"
   >
     <UButton
       color="neutral"
       variant="outline"
       icon="i-lucide-git-compare-arrows"
-      aria-label="Compare JSON"
+      aria-label="Compare configurations"
     >
-      <span>Compare<span class="hidden sm:inline"> JSON</span></span>
+      <span>Compare<span class="hidden md:inline"> configurations</span></span>
     </UButton>
     <template #body>
+      <input
+        ref="beforeInput"
+        type="file"
+        class="hidden"
+        aria-label="Before JSON file"
+        accept=".json,.jsonl,.txt,application/json,text/plain"
+        @change="chooseFile('Before', beforeInput?.files ?? null)"
+      />
       <input
         ref="fileInput"
         type="file"
         class="hidden"
         aria-label="Comparison JSON file"
         accept=".json,.jsonl,.txt,application/json,text/plain"
-        @change="chooseFile(fileInput?.files ?? null)"
+        @change="chooseFile('After', fileInput?.files ?? null)"
       />
       <div class="space-y-3 p-4" :class="{ 'pb-0': changes.length }">
         <div
@@ -144,49 +188,68 @@ function chooseFile(selection: FileList | null) {
           tabindex="-1"
           role="group"
           aria-label="Comparison order"
-          class="grid items-center gap-2 rounded-md border border-default bg-muted p-3"
-          :class="second ? 'sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]' : ''"
+          class="grid items-center gap-1 rounded-md border border-default bg-muted p-2"
+          :class="after ? 'sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]' : ''"
         >
-          <template v-for="(file, index) in files" :key="file.side">
+          <template v-for="file in files" :key="file.side">
             <UButton
-              v-if="second && index === 1"
+              v-if="after && file.side === 'After'"
               color="neutral"
               variant="ghost"
               icon="i-lucide-arrow-left-right"
               aria-label="Swap before and after"
               title="Swap before and after"
-              class="max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1 max-sm:rotate-90"
-              @click="reversed = !reversed"
+              :disabled="loading"
+              class="max-sm:col-start-1 max-sm:row-span-2 max-sm:row-start-1 max-sm:rotate-90"
+              @click="swap"
             />
-            <div v-if="file.name" class="flex min-w-0 items-center gap-2">
-              <UIcon name="i-lucide-file-json" class="size-5 shrink-0 text-muted" />
-              <div class="min-w-0">
-                <p class="text-xs text-muted">{{ file.side }}</p>
-                <p class="text-sm font-semibold wrap-anywhere">{{ file.name }}</p>
+            <div
+              v-if="file.source"
+              class="flex min-w-0 items-center gap-1"
+              :class="after ? 'max-sm:col-start-2' : ''"
+            >
+              <UIcon
+                name="i-lucide-file-json"
+                class="mx-1 size-5 shrink-0 text-muted max-sm:hidden"
+              />
+              <div class="min-w-0 flex-1">
+                <p class="text-xs text-muted">
+                  {{ file.side
+                  }}<template v-if="file.source.snapshot === snapshot"> · Active</template>
+                </p>
+                <p class="text-sm font-semibold wrap-anywhere">{{ file.source.name }}</p>
               </div>
+              <UButton
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-file-up"
+                :aria-label="`Replace ${file.side} JSON`"
+                :title="`Replace ${file.side} JSON`"
+                :disabled="loading"
+                @click="file.side === 'Before' ? beforeInput?.click() : fileInput?.click()"
+                ><span v-if="!after">Change</span></UButton
+              >
+              <UButton
+                v-if="file.side === 'After'"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-x"
+                aria-label="Remove After file"
+                title="Remove After file"
+                @click="clearComparison"
+              />
+              <UButton
+                v-else-if="before.snapshot !== snapshot"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-undo-2"
+                aria-label="Use active configuration as Before"
+                title="Use active configuration as Before"
+                :disabled="loading"
+                @click="useActive"
+              />
             </div>
           </template>
-          <div
-            v-if="second"
-            class="flex gap-1 max-sm:col-span-2 max-sm:justify-end max-sm:border-t max-sm:border-default max-sm:pt-2"
-          >
-            <UButton
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-file-up"
-              :loading="loading"
-              @click="fileInput?.click()"
-              >Replace JSON</UButton
-            >
-            <UButton
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-trash-2"
-              aria-label="Clear comparison"
-              title="Clear comparison"
-              @click="clearComparison"
-            />
-          </div>
         </div>
         <AppNotice
           v-if="error"
@@ -195,18 +258,18 @@ function chooseFile(selection: FileList | null) {
           :description="error"
           class="wrap-anywhere"
         >
-          <span v-if="second">The previous comparison is still shown.</span>
+          <span v-if="after">The previous comparison is still shown.</span>
         </AppNotice>
-        <template v-if="!second">
+        <template v-if="!after">
           <div
             class="flex flex-col items-center gap-2 rounded-lg border border-dashed px-3 py-6 text-center"
             :class="dragging ? 'border-primary bg-primary/10' : 'border-accented'"
             @dragover.prevent="dragging = true"
             @dragleave.prevent="dragging = false"
-            @drop.prevent="chooseFile($event.dataTransfer?.files ?? null)"
+            @drop.prevent="chooseFile('After', $event.dataTransfer?.files ?? null)"
           >
             <UIcon name="i-lucide-file-plus-2" class="size-7 text-muted" />
-            <p class="font-semibold">Drop the second configuration here</p>
+            <p class="font-semibold">Drop the After configuration here</p>
             <UButton
               ref="picker"
               class="mt-1"
@@ -225,20 +288,37 @@ function chooseFile(selection: FileList | null) {
               :spellcheck="false"
               placeholder="Paste the second configuration"
             />
-            <UButton class="mt-2" :disabled="!pasted.trim() || loading" @click="compare()"
+            <UButton class="mt-2" :disabled="!pasted.trim() || loading" @click="compare('After')"
               >Compare</UButton
             >
           </AppDisclosure>
         </template>
         <AppNotice
-          v-if="second && partial.length"
+          v-if="after && partial.length"
           tone="warning"
-          :title="`Incomplete configuration · ${partial.join(' and ')}`"
+          title="Incomplete configuration"
           description="Missing resources can appear as additions or removals."
+        >
+          <AppDisclosure
+            v-for="file in partial"
+            :key="file.side"
+            class="compact-disclosure wrap-anywhere"
+            :title="`${file.side} · ${file.gaps.length} ${file.gaps.length === 1 ? 'issue' : 'issues'}`"
+          >
+            <ul class="space-y-1">
+              <li v-for="gap in file.gaps" :key="gap">{{ gap }}</li>
+            </ul>
+          </AppDisclosure>
+        </AppNotice>
+        <AppNotice
+          v-if="unrelated"
+          tone="warning"
+          title="No matching policy IDs"
+          description="Policies in different Azure resources appear as removals and additions."
         />
       </div>
       <FirewallComparisonResults
-        v-if="second"
+        v-if="after"
         :changes="changes"
         :groups="groups"
         :partial="partial.length > 0"

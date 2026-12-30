@@ -46,9 +46,11 @@ const visible = computed(() => {
         change.name,
         change.kind,
         change.action ?? '',
+        change.previousAction ?? '',
+        change.traffic ?? '',
         ...change.path,
         change.resourceId,
-        ...change.fields.flatMap((f) => [f.label, ...f.before, ...f.after]),
+        ...change.fields.flatMap((f) => [f.label, ...f.before, ...f.after, ...(f.common ?? [])]),
       ].some((value) => value.toLowerCase().includes(term))
     )
   })
@@ -59,7 +61,7 @@ function preview(values: string[]) {
     return '—'
   }
   const short = first.startsWith('/') ? first.split('/').at(-1) : first
-  return values.length > 1 ? `${short} +${values.length - 1}` : short
+  return values.length > 1 ? `${short} and ${values.length - 1} more` : short
 }
 function clearFilters() {
   filter.value = 'All'
@@ -90,7 +92,7 @@ watch(visible, () => {
   <div v-else>
     <div
       ref="toolbar"
-      class="sticky top-0 z-1 flex flex-wrap items-center justify-between gap-3 bg-default px-4 py-3"
+      class="top-0 z-1 flex flex-wrap items-center justify-between gap-3 border-b border-default bg-default px-4 py-3 [@media(height>=36rem)]:sticky"
     >
       <div
         role="group"
@@ -121,11 +123,7 @@ watch(visible, () => {
         class="w-full sm:w-60"
       />
     </div>
-    <div
-      class="divide-y divide-default border-t border-default"
-      role="region"
-      aria-label="Configuration changes"
-    >
+    <div class="divide-y divide-default" role="region" aria-label="Configuration changes">
       <span class="sr-only" role="status">{{ visible.length }} matching changes</span>
       <div v-if="!visible.length" class="space-y-2 p-6 text-center">
         <p class="font-semibold">No matching changes</p>
@@ -134,7 +132,7 @@ watch(visible, () => {
       <div
         v-for="change in visible.slice(0, limit)"
         :key="change.key"
-        class="px-4 hover:bg-muted/50"
+        class="px-4 wrap-anywhere hover:bg-muted/50"
       >
         <AppDisclosure class="compact-disclosure">
           <template #summary>
@@ -147,10 +145,13 @@ watch(visible, () => {
               <span class="min-w-0">
                 <span class="flex flex-wrap items-baseline gap-x-2">
                   <strong class="text-sm font-semibold text-default">{{ change.name }}</strong>
-                  <span class="text-xs font-normal"
-                    >{{ change.kind
-                    }}<template v-if="change.action"> · {{ change.action }}</template></span
-                  >
+                  <span class="text-xs font-normal">
+                    {{ change.kind }}
+                    <template v-if="change.action">
+                      · <span v-if="change.previousAction">{{ change.previousAction }} → </span
+                      >{{ change.action }}</template
+                    >
+                  </span>
                 </span>
                 <span v-if="change.path.length" class="block text-xs font-normal">{{
                   change.path.join(' / ')
@@ -178,6 +179,9 @@ watch(visible, () => {
                   <span v-else class="truncate">− {{ preview(change.fields[0].before) }}</span>
                 </span>
               </span>
+              <span v-else-if="change.traffic" class="min-w-0 text-xs sm:text-right">{{
+                change.traffic
+              }}</span>
               <span v-else-if="change.fields[0]" class="min-w-0 truncate text-xs sm:text-right">
                 {{ change.fields[0].label }} ·
                 {{
@@ -193,50 +197,75 @@ watch(visible, () => {
           <div class="space-y-2 sm:pl-6">
             <table
               v-if="change.fields.length"
-              class="w-full table-fixed text-left text-xs sm:text-sm"
+              class="w-full table-fixed text-left text-xs max-sm:block sm:text-sm"
             >
               <caption class="sr-only">
                 {{ change.name }}
                 · differing values
               </caption>
-              <thead class="text-xs text-muted">
+              <thead class="text-xs text-muted max-sm:sr-only">
                 <tr>
                   <th scope="col" class="w-1/4 p-2">Field</th>
-                  <th scope="col" class="p-2">
-                    Before <span class="font-normal max-sm:hidden">· removed values</span>
-                  </th>
-                  <th scope="col" class="p-2">
-                    After <span class="font-normal max-sm:hidden">· added values</span>
-                  </th>
+                  <th scope="col" class="p-2">Before</th>
+                  <th scope="col" class="p-2">After</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-default border-y border-default">
-                <tr v-for="field in change.fields" :key="field.label" class="align-top">
-                  <th scope="row" class="p-2 font-medium text-default">{{ field.label }}</th>
+              <tbody
+                v-for="(field, index) in change.fields"
+                :key="index"
+                class="border-y border-default max-sm:block"
+              >
+                <tr class="align-top max-sm:grid min-[25rem]:max-sm:grid-cols-2">
+                  <th
+                    scope="row"
+                    class="p-2 font-medium text-default min-[25rem]:max-sm:col-span-2"
+                  >
+                    {{ field.label }}
+                  </th>
                   <td
                     v-for="side in ['before', 'after'] as const"
                     :key="side"
-                    :class="side === 'before' ? 'bg-error/5' : 'bg-success/5'"
-                    class="p-2 font-mono text-xs leading-5 text-default"
+                    :class="{
+                      'bg-error/5': !field.order && side === 'before',
+                      'bg-success/5': !field.order && side === 'after',
+                    }"
+                    class="min-w-0 p-2 font-mono text-xs leading-5 text-default"
                   >
+                    <span
+                      aria-hidden="true"
+                      class="block font-sans font-medium text-muted capitalize sm:hidden"
+                      >{{ side }}</span
+                    >
                     <div v-for="(value, i) in field[side]" :key="i" class="flex gap-1.5">
                       <span
+                        v-if="!field.order"
                         aria-hidden="true"
                         :class="side === 'before' ? 'text-error' : 'text-success'"
                         >{{ side === 'before' ? '−' : '+' }}</span
                       >
-                      <FirewallAddressLink
-                        v-if="
-                          field.label === 'Source IP groups' ||
-                          field.label === 'Destination IP groups'
-                        "
-                        :parts="[groupPart(value, side)]"
-                      >
+                      <FirewallAddressLink v-if="field.ipGroups" :parts="[groupPart(value, side)]">
                         <span class="min-w-0 wrap-anywhere">{{ resourceName(value) }}</span>
                       </FirewallAddressLink>
                       <span v-else class="min-w-0 whitespace-pre-wrap">{{ value }}</span>
                     </div>
-                    <span v-if="!field[side].length" class="text-muted">—</span>
+                    <span v-if="!field[side].length" class="font-sans text-muted">
+                      <template v-if="field.common?.length">{{
+                        side === 'before' ? 'None removed' : 'None added'
+                      }}</template>
+                      <template v-else>—</template>
+                    </span>
+                  </td>
+                </tr>
+                <tr v-if="field.common?.length" class="max-sm:block">
+                  <td colspan="3" class="px-2 max-sm:block">
+                    <AppDisclosure
+                      class="compact-disclosure"
+                      :title="`${field.common.length} unchanged`"
+                    >
+                      <ul class="grid gap-x-3 gap-y-1 font-mono text-xs sm:grid-cols-2">
+                        <li v-for="value in field.common" :key="value">{{ value }}</li>
+                      </ul>
+                    </AppDisclosure>
                   </td>
                 </tr>
               </tbody>

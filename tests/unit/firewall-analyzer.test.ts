@@ -1,6 +1,6 @@
 import { exampleConnection, simulateConnection, verification } from '../../app/utils/analyzerGroups'
 import { closestRules, inspectPolicy, ruleEvidence } from '../../app/utils/analyzerInspection'
-import { compareConfigurations, hasMissingResources } from '../../app/utils/firewallComparison'
+import { compareConfigurations, configurationGaps } from '../../app/utils/firewallComparison'
 import {
   exampleAddress,
   exampleService,
@@ -3288,8 +3288,10 @@ describe('firewall traffic simulation', () => {
   })
 })
 
-const webGroups = (ports: string[]) => [
-  group('edge', 100, [collection('web', 200, [networkRule('site', { destinationPorts: ports })])]),
+const webGroups = (ports: string[], action = 'Allow') => [
+  group('edge', 100, [
+    collection('web', 200, [networkRule('site', { destinationPorts: ports })], action),
+  ]),
 ]
 
 const orderedSnapshot = (names: string[], priority: number, action: string) =>
@@ -3324,7 +3326,7 @@ describe('configuration comparison', () => {
         status: 'Changed',
         name: 'site',
         path: ['child', 'edge', 'web'],
-        fields: [{ label: 'Destination ports', before: ['80'], after: ['8443'] }],
+        fields: [{ label: 'Destination ports', before: ['80'], after: ['8443'], common: ['443'] }],
       },
       {
         kind: 'IP group',
@@ -3343,15 +3345,50 @@ describe('configuration comparison', () => {
         fields: [
           { label: 'Action', before: ['Allow'], after: ['Deny'] },
           { label: 'Priority', before: ['200'], after: ['300'] },
-          { label: 'Rule order', before: ['api', 'web'], after: ['web', 'api'] },
+          { label: 'Rule order · web', before: ['#3'], after: ['#1'], order: true },
         ],
       },
       { name: 'old', status: 'Removed' },
-      { name: 'new', status: 'Added' },
+      {
+        name: 'new',
+        status: 'Added',
+        action: 'Deny',
+        traffic: '10.0.0.0/24 → 203.0.113.10 · TCP / 443',
+      },
     ])
     expect(
       compareConfigurations(before, orderedSnapshot(['api', 'web'], 200, 'Allow')),
     ).toMatchObject([{ name: 'old', status: 'Removed' }])
+  })
+
+  it('shows nested settings and the action switch alongside a port change', () => {
+    const configuration = { privateRanges: ['192.0.2.0/24'] }
+    const before = normalizeFirewallSnapshot([
+      {
+        ...policy(rootId, webGroups(['443'])),
+        intrusionDetection: { mode: 'Alert', configuration },
+      },
+    ])
+    const after = normalizeFirewallSnapshot([
+      {
+        ...policy(rootId, webGroups(['9443'], 'Deny')),
+        intrusionDetection: { mode: 'Deny', configuration },
+      },
+    ])
+    const changes = compareConfigurations(before, after)
+    expect(changes).toMatchObject([
+      {
+        kind: 'Policy',
+        fields: [{ label: 'Intrusion detection / Mode', before: ['Alert'], after: ['Deny'] }],
+      },
+      { kind: 'Collection', fields: [{ label: 'Action', before: ['Allow'], after: ['Deny'] }] },
+      {
+        kind: 'Rule',
+        previousAction: 'Allow',
+        action: 'Deny',
+        fields: [{ label: 'Destination ports', before: ['443'], after: ['9443'] }],
+      },
+    ])
   })
 
   it('ignores volatile export metadata, selected policy, property and membership order', () => {
@@ -3382,8 +3419,8 @@ describe('configuration comparison', () => {
   it('flags missing references even on sibling policies outside the active plan', () => {
     const before = normalizeFirewallSnapshot([policy(rootId, []), policy(childId, [], rootId)])
     const after = normalizeFirewallSnapshot([policy(rootId, []), policy(childId, [], siblingId)])
-    expect(hasMissingResources(before)).toBe(false)
-    expect(hasMissingResources(after)).toBe(true)
+    expect(configurationGaps(before)).toStrictEqual([])
+    expect(configurationGaps(after)).toStrictEqual([expect.stringContaining(siblingId)])
     expect(compareConfigurations(before, after)).toMatchObject([
       { name: 'child', fields: [{ label: 'Base policy', before: [rootId], after: [siblingId] }] },
     ])

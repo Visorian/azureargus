@@ -2504,7 +2504,7 @@ test('compares independent JSON snapshots without replacing the active connectio
   const updated = original
     .replace('"translatedPort":"8443"', '"translatedPort":"9443"')
     .replace('"deny-ssh"', '"block-shell"')
-  const launch = page.getByRole('button', { name: 'Compare JSON' })
+  const launch = page.getByRole('button', { name: 'Compare configurations' })
   await launch.click()
   const dialog = page.getByRole('dialog', { name: 'Compare configurations' })
   const [picker] = await Promise.all([
@@ -2525,7 +2525,7 @@ test('compares independent JSON snapshots without replacing the active connectio
   await dialog.getByRole('searchbox').fill('9443')
   await expect(results.locator('summary:visible')).toHaveCount(1)
   await results.locator('summary:visible').click()
-  await expect(results.getByRole('cell')).toHaveText(['−9443', '+8443'])
+  await expect(results.getByRole('cell')).toContainText(['−9443', '+8443'])
   await page.setViewportSize({ width: 320, height: 740 })
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await dialog
@@ -2533,7 +2533,23 @@ test('compares independent JSON snapshots without replacing the active connectio
     .setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') })
   await expect(dialog.getByRole('alert')).toContainText('previous comparison')
   await expect(results.getByText('https-inbound', { exact: true })).toBeVisible()
-  await dialog.getByRole('button', { name: 'Clear comparison' }).click()
+  const [replacement] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    dialog.getByRole('button', { name: 'Replace After JSON' }).click(),
+  ])
+  await replacement.setFiles({
+    name: 'more-clients.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(updated.replace('"10.20.0.0/24"', '"10.20.0.0/24","192.0.2.99"')),
+  })
+  await expect(results.locator('summary:visible')).toHaveCount(1)
+  await results.locator('summary:visible').click()
+  await expect(results.getByText('None removed')).toBeVisible()
+  await expect(results.getByText('192.0.2.99', { exact: true })).toBeVisible()
+  await results.getByText('1 unchanged').click()
+  await expect(results.getByText('10.20.0.0/24')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Remove After file' }).click()
+  await dialog.getByRole('button', { name: 'Use active configuration as Before' }).click()
   await dialog.getByText('Paste JSON instead').click()
   await dialog.getByLabel('Comparison JSON text').fill(original)
   await dialog.getByRole('button', { name: 'Compare', exact: true }).click()
