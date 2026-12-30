@@ -32,6 +32,7 @@ export interface ComparisonTable extends Pick<PolicyInspection, 'collections' | 
   collectionChanges: Map<string, ConfigurationChange>
   groupChanges: Map<string, ConfigurationChange>
   previousRules: Map<AnalyzerRule, InspectedRule>
+  groupImpacts: Map<AnalyzerRule, ConfigurationChange[]>
   gaps: { side: string; reasons: string[] }[]
   unrelated: boolean
 }
@@ -43,7 +44,7 @@ interface Item {
   path: string[]
   fields: FirewallJsonObject
   ruleOrder?: Set<string>
-  collection?: ProcessingCollection
+  collection?: Omit<ProcessingCollection, 'id' | 'inherited' | 'reason'>
   policy?: AnalyzerPolicy
   parent?: string
   index?: number
@@ -103,7 +104,7 @@ function indexSnapshot(snapshot: FirewallSnapshot, children: Map<string, Set<str
     const identity = JSON.stringify([
       parent,
       item.kind,
-      parent ? item.name : firewallResourceKey(item.resourceId),
+      parent ? item.name.toLowerCase() : firewallResourceKey(item.resourceId),
     ])
     // Some exports repeat a rule name in one collection. Keep every occurrence.
     const occurrence = occurrences.get(identity) ?? 0
@@ -146,13 +147,11 @@ function indexSnapshot(snapshot: FirewallSnapshot, children: Map<string, Set<str
             action: collection.action,
             collection: {
               ...collection,
-              id: collection.name,
+
               policyId: policy.id,
               policyName: policy.name,
               groupPriority: group.priority,
               groupName: group.name,
-              inherited: false,
-              reason: '',
             },
             name: collection.name,
             path,
@@ -308,10 +307,43 @@ function objectFields(value: FirewallJsonValue) {
 }
 
 function ruleMoves(before: Set<string>, after: Set<string>) {
-  // Ignore insertions and deletions when comparing the relative order of surviving rules.
-  const surviving = [...before].filter((key) => after.has(key))
-  const updated = [...after].filter((key) => before.has(key))
-  return surviving.filter((key, index) => updated[index] !== key)
+  // A longest increasing subsequence of old positions identifies the rules that stayed in order.
+  const positions = new Map([...before].filter((key) => after.has(key)).map((key, i) => [key, i]))
+  const tails: { position: number; key: string }[] = []
+  const links = new Map<string, { left: number; right: number; previous?: string }>()
+  for (const key of after) {
+    const position = positions.get(key)
+    if (position === undefined) {
+      continue
+    }
+    let low = 0
+    let high = tails.length
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2)
+      if ((tails[middle]?.position ?? Infinity) < position) {
+        low = middle + 1
+      } else {
+        high = middle
+      }
+    }
+    links.set(key, { left: position, right: links.size, previous: tails[low - 1]?.key })
+    tails[low] = { position, key }
+  }
+  let key = tails.at(-1)?.key
+  while (key !== undefined) {
+    const previous = links.get(key)?.previous
+    links.delete(key)
+    key = previous
+  }
+  return links
+}
+
+function addressGroups(detail: InspectedRule) {
+  return new Set(
+    [...detail.from, ...detail.to].flatMap((part) =>
+      part.groupId === undefined ? [] : [firewallResourceKey(part.groupId)],
+    ),
+  )
 }
 
 function* orderedKeys(children: Map<string, Set<string>>, parent = ''): Generator<string> {
@@ -339,7 +371,13 @@ export function compareConfigurations(
       p.basePolicyId === undefined ? [] : [firewallResourceKey(p.basePolicyId)],
     ),
   )
-  const moved = new Set<string>()
+  const roots = [...(children.get('') ?? [])]
+  const isBase = (key: string) =>
+    baseIds.has(
+      firewallResourceKey(updated.get(key)?.resourceId ?? original.get(key)?.resourceId ?? ''),
+    )
+  children.set('', new Set(roots.toSorted((a, b) => Number(isBase(b)) - Number(isBase(a)))))
+  let moved = new Map<string, { left: number; right: number }>()
   const table: ComparisonTable = {
     total: 0,
     collections: [],
@@ -352,6 +390,7 @@ export function compareConfigurations(
     collectionChanges: new Map(),
     groupChanges: new Map(),
     previousRules: new Map(),
+    groupImpacts: new Map(),
     gaps: [
       { side: 'Left', reasons: configurationGaps(before) },
       { side: 'Right', reasons: configurationGaps(after) },
@@ -368,18 +407,26 @@ export function compareConfigurations(
       continue
     }
     const fields = fieldChanges(a?.fields ?? {}, b?.fields ?? {})
-    if (a?.ruleOrder && b?.ruleOrder) {
-      for (const rule of ruleMoves(a.ruleOrder, b.ruleOrder)) {
-        moved.add(rule)
-      }
+    if (a && b && Boolean(item.parent) && a.name !== b.name) {
+      fields.unshift({ label: 'Name', before: [a.name], after: [b.name] })
     }
-    if (moved.has(key) && a?.index !== undefined && b?.index !== undefined && a.index !== b.index) {
-      fields.push({
-        label: 'Rule order',
-        before: [`#${a.index + 1}`],
-        after: [`#${b.index + 1}`],
-        order: true,
-      })
+    if (a?.ruleOrder && b?.ruleOrder) {
+      moved = ruleMoves(a.ruleOrder, b.ruleOrder)
+    }
+    const move = moved.get(key)
+    if (move && a?.index !== undefined && b?.index !== undefined) {
+      // An insertion can offset a move and leave the absolute index unchanged.
+      const relative = a.index === b.index
+      const left = relative ? move.left : a.index
+      const right = relative ? move.right : b.index
+      if (left !== right) {
+        fields.push({
+          label: relative ? 'Order among retained rules' : 'Rule order',
+          before: [`#${left + 1}`],
+          after: [`#${right + 1}`],
+          order: true,
+        })
+      }
     }
     if (item.rule && a?.action && b?.action && a.action !== b.action) {
       fields.unshift({ label: 'Action', before: [a.action], after: [b.action] })
@@ -417,10 +464,19 @@ export function compareConfigurations(
       table.policies.push(item.policy)
     }
     if (item.collection) {
+      const parent = updated.get(item.parent ?? '')
+      const policy = updated.get(parent?.parent ?? '')?.policy
+      const newPriority = parent?.fields['priority']
       const collection = {
         ...item.collection,
         id: key,
+        policyId: policy?.id ?? item.collection.policyId,
+        policyName: policy?.name ?? item.collection.policyName,
+        groupName: parent?.name ?? item.collection.groupName,
+        groupPriority:
+          typeof newPriority === 'number' ? newPriority : item.collection.groupPriority,
         inherited: baseIds.has(firewallResourceKey(item.resourceId)),
+        reason: '',
       }
       const row = {
         collection,
@@ -473,6 +529,33 @@ export function compareConfigurations(
       }
       row.rules.push(detail)
       table.total += 1
+    }
+  }
+  const changedGroups = new Map(
+    table.resources
+      .filter((change) => change.kind === 'IP group')
+      .map((change) => [firewallResourceKey(change.resourceId), change]),
+  )
+  if (changedGroups.size === 0) {
+    return table
+  }
+  for (const row of table.collections) {
+    for (const detail of row.rules) {
+      const previous = table.previousRules.get(detail.rule)
+      if (!previous) {
+        continue
+      }
+      const originalGroups = addressGroups(previous)
+      const impacts: ConfigurationChange[] = []
+      for (const id of addressGroups(detail)) {
+        const change = changedGroups.get(id)
+        if (change && originalGroups.has(id)) {
+          impacts.push(change)
+        }
+      }
+      if (impacts.length > 0) {
+        table.groupImpacts.set(detail.rule, impacts)
+      }
     }
   }
   return table

@@ -72,14 +72,15 @@ start with two empty slots. Choose, drop or paste JSON on either side, then sele
 
 The **Rules** table shows both exports across all policies. Green marks additions on the right,
 red marks removals from the left and blue marks changes. Expand a rule to compare its values.
-Select **Changes only** to hide unchanged rules, or filter by **Added**, **Changed** or **Removed**.
+Select **Changes only** to include rules affected by IP group updates alongside direct edits.
+The **Added**, **Changed** and **Removed** filters count rules separately from other resources.
 
 Use **Edit comparison** to swap, discard or replace files. **Exit comparison** returns to the
 original configuration and connection test. The browser processes both files locally.
 
 The analyzer matches policies and IP groups by resource ID and rules by name within their
-collection. Renaming a rule or moving it to another collection counts as a removal and an
-addition. Check incomplete exports before treating a missing resource as a deletion.
+collection. A change in capitalization counts as an edit. Other renames and moves between
+collections appear as a removal and an addition. Check incomplete exports before treating a missing resource as a deletion.
 
 ### Import configurations
 

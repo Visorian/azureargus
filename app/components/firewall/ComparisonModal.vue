@@ -63,7 +63,9 @@ async function read(side: Side, selection?: FileList | null) {
       return
     }
     const snapshot = parseFirewallSnapshot(input)
-    setFile(side, { snapshot, name: file?.name ?? 'Pasted JSON' })
+    const name = file?.name ?? 'Pasted JSON'
+    const other = files[side === 'left' ? 'right' : 'left']
+    setFile(side, { snapshot, name: other?.name === name ? `${name} (2)` : name })
   } catch (error: unknown) {
     if (request === generation[side]) {
       errors[side] = error instanceof Error ? error.message : 'Could not read the file.'

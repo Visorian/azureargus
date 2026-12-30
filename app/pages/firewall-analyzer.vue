@@ -272,8 +272,9 @@ async function hideImportOptions() {
             variant="outline"
             icon="i-lucide-x"
             class="justify-center"
+            aria-label="Exit comparison"
             @click="setPair()"
-            >Exit comparison</UButton
+            >Exit<span class="max-sm:hidden"> comparison</span></UButton
           >
           <UButton
             v-if="snapshot && !pair"

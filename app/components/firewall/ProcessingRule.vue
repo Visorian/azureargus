@@ -23,6 +23,10 @@ const summaryId = useId()
 const change = computed(() => props.comparison?.ruleChanges.get(props.detail.rule))
 const expanded = ref(false)
 const jsonOpen = ref(false)
+const leftJsonOpen = ref(false)
+const previous = computed(() => props.comparison?.previousRules.get(props.detail.rule))
+const impacts = computed(() => props.comparison?.groupImpacts.get(props.detail.rule))
+const currentSide = computed(() => (change.value?.status === 'Removed' ? 'Left' : 'Right'))
 const mainFinding = computed(
   () => props.detail.issues.find((issue) => needsReview(issue)) ?? props.detail.issues[0],
 )
@@ -88,9 +92,12 @@ const traceTone = computed(() => {
           <span v-else class="truncate">{{ addressSummary(parts) }}</span>
         </span>
         <span class="truncate font-mono text-xs">{{ detail.service }}</span>
-        <span v-if="change" class="flex flex-col items-start text-xs">
-          <FirewallChangeLabel :status="change.status" />
-          <span v-if="change.status === 'Changed'" class="font-normal text-muted">
+        <span v-if="change || impacts" class="flex flex-col items-start text-xs">
+          <FirewallChangeLabel v-if="change" :status="change.status" />
+          <span v-if="impacts" class="flex items-center gap-1 font-medium text-primary"
+            ><UIcon name="i-lucide-boxes" class="size-3.5" />IP group changed</span
+          >
+          <span v-else-if="change?.status === 'Changed'" class="font-normal text-muted">
             {{ change.fields[0]?.label
             }}<template v-if="change.fields.length > 1"> +{{ change.fields.length - 1 }}</template>
           </span>
@@ -166,6 +173,15 @@ const traceTone = computed(() => {
         :change="change"
         :groups="comparison.groups"
       />
+      <template v-if="comparison">
+        <div v-for="group in impacts" :key="group.key">
+          <p class="mb-1 flex flex-wrap items-center gap-1 text-xs text-primary">
+            <UIcon name="i-lucide-boxes" class="size-4" />IP group changed · {{ group.name }}
+          </p>
+          <FirewallComparisonFields :change="group" :groups="comparison.groups" />
+        </div>
+        <p class="text-xs font-medium text-muted">{{ currentSide }} configuration</p>
+      </template>
       <dl
         class="grid gap-3 border-t border-default pt-2 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.65fr)]"
       >
@@ -220,7 +236,22 @@ const traceTone = computed(() => {
           </template>
         </div>
       </dl>
-      <AppDisclosure v-model:open="jsonOpen" class="compact-disclosure" title="Rule JSON"
+      <AppDisclosure
+        v-if="previous && change?.status === 'Changed'"
+        v-model:open="leftJsonOpen"
+        class="compact-disclosure"
+        title="Left rule JSON"
+      >
+        <AppRawRecord
+          v-if="leftJsonOpen"
+          :label="previous.rule.name"
+          :value="JSON.stringify(previous.rule.properties, null, 2)"
+        />
+      </AppDisclosure>
+      <AppDisclosure
+        v-model:open="jsonOpen"
+        class="compact-disclosure"
+        :title="comparison ? `${currentSide} rule JSON` : 'Rule JSON'"
         ><AppRawRecord
           v-if="jsonOpen"
           :label="detail.rule.name"

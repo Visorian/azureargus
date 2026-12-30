@@ -49,9 +49,13 @@ const {
 )
 const comparison = computed(() => ('changes' in props.inspection ? props.inspection : undefined))
 const countsByStatus = computed(() => {
-  const counts = { Added: 0, Changed: 0, Removed: 0 }
+  const counts = {
+    Added: { rules: 0, other: 0 },
+    Changed: { rules: 0, other: 0 },
+    Removed: { rules: 0, other: 0 },
+  }
   for (const change of comparison.value?.changes ?? []) {
-    counts[change.status] += 1
+    counts[change.status][change.kind === 'Rule' ? 'rules' : 'other'] += 1
   }
   return counts
 })
@@ -318,11 +322,15 @@ defineExpose({ focusDecision, showRules })
             :key="status"
             type="button"
             class="compare-filter"
-            :disabled="!count"
+            :disabled="!count.rules && !count.other"
             :aria-pressed="view === status"
             @click="view = status"
           >
-            <FirewallChangeLabel :status="status" /> <span class="tabular-nums">{{ count }}</span>
+            <FirewallChangeLabel :status="status" />
+            <span class="tabular-nums"
+              >{{ count.rules }} {{ count.rules === 1 ? 'rule' : 'rules'
+              }}<template v-if="count.other"> · {{ count.other }} other</template></span
+            >
           </button>
         </div>
         <span
@@ -383,7 +391,7 @@ defineExpose({ focusDecision, showRules })
         v-if="resources.length > 3"
         color="neutral"
         variant="ghost"
-        class="w-full"
+        class="w-full justify-start"
         :icon="resourcesOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
         :aria-expanded="resourcesOpen"
         @click="resourcesOpen = !resourcesOpen"
@@ -430,7 +438,7 @@ defineExpose({ focusDecision, showRules })
           >{{ section.count }} {{ section.count === 1 ? 'collection' : 'collections' }}</span
         >
       </h3>
-      <div v-for="{ id, ordinal, first, rows, change, changedRules } in section.groups" :key="id">
+      <div v-for="{ id, ordinal, first, rows, change, nestedChanges } in section.groups" :key="id">
         <h4>
           <button
             type="button"
@@ -444,10 +452,7 @@ defineExpose({ focusDecision, showRules })
               :name="isGroupOpen(id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
               class="size-4 shrink-0"
             />
-            <span
-              class="group-scope"
-              :title="first.inherited ? 'Inherited policy' : 'Selected policy'"
-            >
+            <span class="group-scope" :title="first.inherited ? 'Base policy' : 'Local policy'">
               <UIcon
                 :name="first.inherited ? 'i-lucide-globe' : 'i-lucide-network'"
                 class="size-4"
@@ -457,12 +462,17 @@ defineExpose({ focusDecision, showRules })
             <span class="group-title">
               <strong>{{ first.policyName }}</strong>
               <span aria-hidden="true" class="max-sm:hidden">/</span>
-              <span>{{ first.groupName }}</span>
+              <span
+                ><template v-if="change?.fields[0]?.label === 'Name'"
+                  >{{ change.fields[0].before[0] }} → </template
+                >{{ first.groupName }}</span
+              >
             </span>
             <span class="group-counts">
               <FirewallChangeLabel v-if="change" :status="change.status" />
-              <span v-else-if="comparison && !isGroupOpen(id) && changedRules" class="text-primary"
-                >{{ changedRules }} {{ changedRules === 1 ? 'rule change' : 'rule changes' }}</span
+              <span v-if="comparison && !isGroupOpen(id) && nestedChanges" class="text-primary"
+                >{{ nestedChanges }}
+                {{ nestedChanges === 1 ? 'nested change' : 'nested changes' }}</span
               >
               <span
                 >Group priority
@@ -517,9 +527,9 @@ defineExpose({ focusDecision, showRules })
                   >
                   <span class="flex flex-wrap items-center gap-1 text-xs">
                     <FirewallChangeLabel v-if="row.change" :status="row.change.status" />
-                    <span v-else-if="comparison && row.ruleChanges" class="text-primary"
+                    <span v-if="comparison && row.ruleChanges" class="text-primary"
                       >{{ row.ruleChanges }}
-                      {{ row.ruleChanges === 1 ? 'rule change' : 'rule changes' }}</span
+                      {{ row.ruleChanges === 1 ? 'affected rule' : 'affected rules' }}</span
                     >
                     <span
                       v-else-if="row.rules.some((rule) => rule.priority)"
@@ -571,7 +581,8 @@ defineExpose({ focusDecision, showRules })
                   v-if="
                     comparison &&
                     row.change?.status === 'Changed' &&
-                    (!row.rules.length || row.change.fields.some((f) => f.label === 'Rule type'))
+                    (!row.rules.length ||
+                      row.change.fields.some((f) => f.label === 'Rule type' || f.label === 'Name'))
                   "
                   :change="row.change"
                   :groups="comparison.groups"

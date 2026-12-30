@@ -6,7 +6,7 @@ import type {
   SimulationTraceEntry,
   AnalyzerRuleType,
 } from '#shared/types/firewallAnalyzer'
-import { addressRange } from '#shared/utils/firewallAnalyzer'
+import { addressRange, firewallResourceKey } from '#shared/utils/firewallAnalyzer'
 import { ruleContainsTarget } from '~/utils/analyzerInspection'
 import type { PolicyInspection } from '~/utils/analyzerInspection'
 import type { ComparisonTable, ConfigurationChange } from '~/utils/firewallComparison'
@@ -22,7 +22,7 @@ interface PolicyGroup {
   first: ProcessingCollection
   rows: Rows
   change?: ConfigurationChange
-  changedRules: number
+  nestedChanges: number
 }
 
 function groupId(collection: ProcessingCollection) {
@@ -35,9 +35,10 @@ function policyGroups(rows: Rows) {
     const { collection } = row
     const id = groupId(collection)
     const previous = groups.at(-1)
+    const nestedChanges = row.ruleChanges + Number(Boolean(row.change))
     if (previous?.id === id) {
       previous.rows.push(row)
-      previous.changedRules += row.ruleChanges
+      previous.nestedChanges += nestedChanges
     } else {
       groups.push({
         id,
@@ -45,7 +46,7 @@ function policyGroups(rows: Rows) {
         first: collection,
         rows: [row],
         change: row.groupChange,
-        changedRules: row.ruleChanges,
+        nestedChanges,
       })
     }
   }
@@ -132,7 +133,8 @@ export function useAnalyzerProcessing(
         if (
           !matchesStatus(change) ||
           action.value !== 'all' ||
-          (policy.value !== 'all' && policy.value !== change.resourceId)
+          (policy.value !== 'all' &&
+            firewallResourceKey(policy.value) !== firewallResourceKey(change.resourceId))
         ) {
           return false
         }
@@ -155,7 +157,8 @@ export function useAnalyzerProcessing(
       const collectionChange = diff?.collectionChanges.get(collection.id)
       const groupChange = diff?.groupChanges.get(collection.id)
       if (
-        (policy.value !== 'all' && policy.value !== collection.policyId) ||
+        (policy.value !== 'all' &&
+          firewallResourceKey(policy.value) !== firewallResourceKey(collection.policyId)) ||
         (action.value !== 'all' &&
           action.value !== collection.action &&
           action.value !== collectionChange?.previousAction)
@@ -163,7 +166,11 @@ export function useAnalyzerProcessing(
         return []
       }
       const rules = item.rules.filter((detail) => {
-        if (diff && !matchesStatus(diff.ruleChanges.get(detail.rule))) {
+        if (
+          diff &&
+          !matchesStatus(diff.ruleChanges.get(detail.rule)) &&
+          !(view.value === 'changes' && diff.groupImpacts.has(detail.rule))
+        ) {
           return false
         }
         const previous = diff?.previousRules.get(detail.rule)
@@ -208,7 +215,10 @@ export function useAnalyzerProcessing(
       if (rules.length === 0 && filtered.value && !parentMatch) {
         return []
       }
-      const ruleChanges = diff ? rules.filter(({ rule }) => diff.ruleChanges.has(rule)).length : 0
+      const ruleChanges = diff
+        ? rules.filter(({ rule }) => diff.ruleChanges.has(rule) || diff.groupImpacts.has(rule))
+            .length
+        : 0
       return [{ ...item, rules, change: collectionChange, groupChange, ruleChanges }]
     })
   })
@@ -284,7 +294,7 @@ export function useAnalyzerProcessing(
       if (
         row &&
         row.rules.length <= 15 &&
-        row.rules.some(({ rule }) => diff.ruleChanges.has(rule))
+        row.rules.some(({ rule }) => diff.ruleChanges.has(rule) || diff.groupImpacts.has(rule))
       ) {
         return true
       }

@@ -2578,6 +2578,31 @@ test('compares independent JSON snapshots in Rules without replacing the active 
   await expect(page.getByRole('status')).toContainText('allow-private-service')
 })
 
+test('separates changed resources from direct rule edits and reveals affected rules', async ({
+  page,
+}) => {
+  await page.goto('/firewall-analyzer')
+  await page.getByRole('button', { name: 'Use example' }).click()
+  await page.getByRole('button', { name: 'Compare configurations' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Compare configurations' })
+  const json = JSON.stringify(FIREWALL_ANALYZER_EXAMPLE)
+    .replace('"10.20.0.0/24"', '"0.0.0.0/0"')
+    .replace('"name":"publish-service","priority":600', '"name":"publish-service","priority":601')
+  await dialog.getByLabel('Right JSON file').setInputFiles(comparisonFile('updated.json', json))
+  await dialog.getByRole('button', { name: 'Compare', exact: true }).click()
+  const table = page.getByRole('region', { name: 'Configuration comparison' })
+  await expect(table.getByRole('button', { name: 'Changed 0 rules · 2 other' })).toBeEnabled()
+  await table.getByRole('button', { name: 'Collapse all policy groups' }).click()
+  await expect(
+    table.getByRole('region', { name: 'DNAT collections' }).getByRole('button', { name: 'Local' }),
+  ).toContainText('1 nested change')
+  await table.getByRole('button', { name: 'Changes only' }).click()
+  const rule = table.getByRole('listitem', { name: 'allow-private-service' })
+  await expect(rule).toContainText('IP group changed')
+  await rule.getByRole('button', { name: 'allow-private-service' }).click()
+  await expect(rule.getByRole('cell')).toContainText(['−10.20.0.0/24', '+0.0.0.0/0'])
+})
+
 test('starts with two independent slots and keeps the full table for identical files', async ({
   page,
 }) => {

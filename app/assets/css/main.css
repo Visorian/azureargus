@@ -765,7 +765,7 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   --change-color: var(--ui-error);
 }
 .processing-rule[data-change],
-.processing-stage [data-collection-id][data-change] > summary {
+.processing-stage .app-disclosure[data-collection-id][data-change] > summary {
   background: color-mix(in srgb, var(--change-color) 5%, var(--ui-bg));
   box-shadow: inset 3px 0 var(--change-color);
 }
@@ -834,7 +834,8 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   font-weight: 600;
 }
 .group-counts {
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   font-variant-numeric: tabular-nums;
 }
 .processing-group:hover {
@@ -964,6 +965,9 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   box-shadow: inset 3px 0 0 var(--ui-primary);
 }
 @media (width >= 64rem) {
+  .processing-stage [data-change] .processing-collection {
+    grid-template-columns: 3rem minmax(0, 1fr) 7rem 10rem 5rem 14rem;
+  }
   .analyzer-workspace {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   }

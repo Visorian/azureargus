@@ -3476,6 +3476,82 @@ describe('configuration comparison', () => {
     expect(compareConfigurations(left, left).total).toBe(2)
   })
 
+  it('marks a single move in a long collection, ignoring the resulting index shifts', () => {
+    const names = Array.from({ length: 50 }, (_, index) => `entry-${index}`)
+    const left = orderedSnapshot(names, 100, 'Allow')
+    const right = orderedSnapshot([...names.slice(1), 'entry-0'], 100, 'Allow')
+    expect(compareConfigurations(left, right).changes).toMatchObject([
+      { name: 'entry-0', fields: [{ label: 'Rule order', before: ['#1'], after: ['#50'] }] },
+    ])
+    expect(compareConfigurations(right, left).changes).toMatchObject([
+      { name: 'entry-0', fields: [{ label: 'Rule order', before: ['#50'], after: ['#1'] }] },
+    ])
+  })
+
+  it('detects an order change even when a new rule offsets the move', () => {
+    const left = orderedSnapshot(['one', 'two'], 100, 'Allow')
+    const right = orderedSnapshot(['added', 'two', 'one'], 100, 'Allow')
+    const table = compareConfigurations(left, right)
+    expect(table.changes.map((change) => change.status)).toStrictEqual(['Added', 'Changed'])
+  })
+
+  it('distinguishes a referenced group update from editing a rule', () => {
+    const resources = [
+      policy(rootId, [
+        group('office', 100, [
+          collection('web', 200, [
+            networkRule('site', { sourceAddresses: [], sourceIpGroups: [ipGroupId] }),
+          ]),
+        ]),
+      ]),
+    ]
+    const left = normalizeFirewallSnapshot([
+      ...resources,
+      { id: ipGroupId, ipAddresses: ['192.0.2.1'] },
+    ])
+    const right = normalizeFirewallSnapshot([
+      ...resources,
+      { id: ipGroupId, ipAddresses: ['0.0.0.0/0'] },
+    ])
+    const table = compareConfigurations(left, right)
+    expect(table.ruleChanges.size).toBe(0)
+    expect([...table.groupImpacts.values()]).toMatchObject([
+      [{ kind: 'IP group', fields: [{ before: ['192.0.2.1'], after: ['0.0.0.0/0'] }] }],
+    ])
+  })
+
+  it('keeps global groups first and the current priority across removed stages and ID casing', () => {
+    const left = normalizeFirewallSnapshot([
+      policy(childId, webGroups(['80']), rootId),
+      policy(rootId, [
+        group('edge', 100, [
+          collection('web', 200, [networkRule('site')]),
+          collection('old', 300, [applicationRule()]),
+        ]),
+      ]),
+    ])
+    const right = normalizeFirewallSnapshot([
+      policy(childId, webGroups(['80']), rootId),
+      policy(rootId.toUpperCase(), [
+        group('EDGE', 500, [collection('WEB', 200, [networkRule('SITE')])]),
+      ]),
+    ])
+    const table = compareConfigurations(left, right)
+    expect(
+      table.collections.map(({ collection: c }) => [
+        c.name,
+        c.policyId,
+        c.groupName,
+        c.groupPriority,
+      ]),
+    ).toStrictEqual([
+      ['WEB', rootId.toUpperCase(), 'EDGE', 500],
+      ['old', rootId.toUpperCase(), 'EDGE', 500],
+      ['web', childId, 'edge', 100],
+    ])
+    expect(table.changes.filter((change) => change.status === 'Added')).toStrictEqual([])
+  })
+
   it('flags missing references even on sibling policies outside the active plan', () => {
     const before = normalizeFirewallSnapshot([policy(rootId, []), policy(childId, [], rootId)])
     const after = normalizeFirewallSnapshot([policy(rootId, []), policy(childId, [], siblingId)])
