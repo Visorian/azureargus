@@ -263,7 +263,13 @@ watch(visible, () => {
                       :title="`${field.common.length} unchanged`"
                     >
                       <ul class="grid gap-x-3 gap-y-1 font-mono text-xs sm:grid-cols-2">
-                        <li v-for="value in field.common" :key="value">{{ value }}</li>
+                        <li
+                          v-for="value in field.common"
+                          :key="value"
+                          :title="field.ipGroups ? value : undefined"
+                        >
+                          {{ field.ipGroups ? resourceName(value) : value }}
+                        </li>
                       </ul>
                     </AppDisclosure>
                   </td>

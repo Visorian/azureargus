@@ -239,7 +239,7 @@ function chooseFile(side: Side, selection: FileList | null) {
                 @click="clearComparison"
               />
               <UButton
-                v-else-if="before.snapshot !== snapshot"
+                v-else-if="before.snapshot !== snapshot && after?.snapshot !== snapshot"
                 color="neutral"
                 variant="ghost"
                 icon="i-lucide-undo-2"
