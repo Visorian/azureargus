@@ -11,40 +11,40 @@ export interface FirewallJsonObject {
   [field: string]: FirewallJsonValue
 }
 
-export type SimulatorRuleType = 'DNAT' | 'Network' | 'Application'
-export type SimulatorAction = 'Allow' | 'Deny' | 'DNAT'
-export type SimulatorExpectation = SimulatorAction | 'Any'
+export type AnalyzerRuleType = 'DNAT' | 'Network' | 'Application'
+export type AnalyzerAction = 'Allow' | 'Deny' | 'DNAT'
+export type AnalyzerExpectation = AnalyzerAction | 'Any'
 
-export interface SimulatorRule {
+export interface AnalyzerRule {
   name: string
-  ruleType: SimulatorRuleType
+  ruleType: AnalyzerRuleType
   properties: FirewallJsonObject
 }
 
-export interface SimulatorRuleCollection {
+export interface AnalyzerRuleCollection {
   name: string
   priority: number
-  ruleType: SimulatorRuleType
-  action: SimulatorAction
-  rules: SimulatorRule[]
+  ruleType: AnalyzerRuleType
+  action: AnalyzerAction
+  rules: AnalyzerRule[]
 }
 
-export interface SimulatorRuleCollectionGroup {
+export interface AnalyzerRuleCollectionGroup {
   name: string
   priority: number
-  collections: SimulatorRuleCollection[]
+  collections: AnalyzerRuleCollection[]
 }
 
-export interface SimulatorPolicy {
+export interface AnalyzerPolicy {
   id: string
   name: string
   basePolicyId?: string
-  groups: SimulatorRuleCollectionGroup[]
+  groups: AnalyzerRuleCollectionGroup[]
   settings: FirewallJsonObject
   groupsComplete: boolean
 }
 
-export interface SimulatorIpGroup {
+export interface AnalyzerIpGroup {
   id: string
   name: string
   addresses: string[]
@@ -52,8 +52,8 @@ export interface SimulatorIpGroup {
 
 export interface FirewallSnapshot {
   selectedPolicyId?: string
-  policies: SimulatorPolicy[]
-  ipGroups: SimulatorIpGroup[]
+  policies: AnalyzerPolicy[]
+  ipGroups: AnalyzerIpGroup[]
   diagnostics: string[]
 }
 
@@ -62,7 +62,7 @@ export interface FirewallExport {
   resources: FirewallJsonObject[]
 }
 
-export interface ProcessingCollection extends SimulatorRuleCollection {
+export interface ProcessingCollection extends AnalyzerRuleCollection {
   id: string
   policyId: string
   policyName: string
@@ -73,7 +73,7 @@ export interface ProcessingCollection extends SimulatorRuleCollection {
 }
 
 export interface FirewallProcessingPlan {
-  policyChain: SimulatorPolicy[]
+  policyChain: AnalyzerPolicy[]
   collections: ProcessingCollection[]
   warnings: string[]
   incompleteReasons: string[]
@@ -81,7 +81,7 @@ export interface FirewallProcessingPlan {
   complete: boolean
 }
 
-export interface SimulatorTraffic {
+export interface AnalyzerTraffic {
   sourceIp: string
   destinationIp: string
   destinationPort: string
@@ -114,7 +114,7 @@ export interface SimulationTraceEntry {
 
 export interface FirewallSimulationResult {
   cause: 'rule-match' | 'incomplete-policy' | 'unresolved-rule' | 'infrastructure' | 'default-deny'
-  verdict: SimulatorAction | 'Indeterminate'
+  verdict: AnalyzerAction | 'Indeterminate'
   summary: string
   trace: SimulationTraceEntry[]
   warnings: string[]

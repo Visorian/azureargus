@@ -393,8 +393,8 @@
       .view {
         padding: 16px;
       }
-      .application:has(#route-simulator:checked) .logs-view,
-      .application:has(#route-logs:checked) .simulator-view {
+      .application:has(#route-analyzer:checked) .logs-view,
+      .application:has(#route-logs:checked) .analyzer-view {
         display: none;
       }
       .toolbar {
@@ -626,7 +626,7 @@
         section {
           break-inside: avoid;
         }
-        .application .simulator-view {
+        .application .analyzer-view {
           display: block !important;
         }
       }
@@ -646,10 +646,10 @@
       <section aria-labelledby="surfaces">
         <h2 id="surfaces">Surfaces and color</h2>
         <p>
-          Use the same page background for logs, DNS, and the simulator. Keep rows and panels on
-          that background. Use muted surfaces for chrome, row hover, and table headers. Command
-          buttons use the theme's primary blue; selected switches use #1f72e6 with white text in
-          both themes.
+          Use the same page background for logs, DNS, and the analyzer. Keep rows and panels on that
+          background. Use muted surfaces for chrome, row hover, and table headers. Command buttons
+          use the theme's primary blue; selected switches use #1f72e6 with white text in both
+          themes.
         </p>
         <div class="tokens" tabindex="0" role="region" aria-label="Color tokens">
           <table>
@@ -856,7 +856,7 @@
           switch and a compact Settings button. The status row follows: a tinted receiver state
           badge, an outlined latest-event badge and the counts on the left, Pause and Clear on the
           right. With a mouse on wide screens the logs workspace uses 32px fields and actions and
-          28px switches; touch keeps 44px targets. Use 16px page insets. The simulator follows
+          28px switches; touch keeps 44px targets. Use 16px page insets. The analyzer follows
           configuration, connection, result, then processing order as open sections with the same
           heading and divider. Its trace leads each collection with the evaluation result badge,
           keeps the configured action in the muted details, and outlines the deciding collection in
@@ -887,7 +887,7 @@
               <label
                 ><input type="radio" id="route-logs" name="route" checked />Logs &amp; DNS</label
               >
-              <label><input type="radio" id="route-simulator" name="route" />Rule simulator</label>
+              <label><input type="radio" id="route-analyzer" name="route" />Rule analyzer</label>
             </div>
             <span class="session">Temporary session</span>
           </header>
@@ -1017,7 +1017,7 @@
               </table>
             </div>
           </div>
-          <div class="view simulator-view">
+          <div class="view analyzer-view">
             <div class="panel">
               <h3>Configuration source</h3>
               <p class="muted">Example policy · 2 rule collections</p>

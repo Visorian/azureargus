@@ -1,16 +1,9 @@
 <script setup lang="ts">
-import type {
-  FirewallSimulationResult,
-  SimulationTraceEntry,
-} from '#shared/types/firewallSimulator'
+import type { FirewallSimulationResult, SimulationTraceEntry } from '#shared/types/firewallAnalyzer'
+import type { InspectedRule, PolicyInspection } from '~/utils/analyzerInspection'
+import { needsReview } from '~/utils/analyzerInspection'
+import { addressSummary, analyzerReason, ANALYZER_TRACE_LABELS } from '~/utils/analyzerPresentation'
 import type { RulePointer } from '~/utils/firewallCoverage'
-import type { InspectedRule, PolicyInspection } from '~/utils/simulatorInspection'
-import { needsReview } from '~/utils/simulatorInspection'
-import {
-  addressSummary,
-  simulatorReason,
-  SIMULATOR_TRACE_LABELS,
-} from '~/utils/simulatorPresentation'
 import type { FlowOrigin } from '~/utils/trafficView'
 
 const props = defineProps<{
@@ -92,11 +85,11 @@ const traceTone = computed(() => {
           <span v-else-if="detail.limit">{{ detail.limit.label }} </span>
           <AppStatusLabel
             v-if="entry && traceTone !== 'neutral'"
-            :label="SIMULATOR_TRACE_LABELS[entry.status]"
+            :label="ANALYZER_TRACE_LABELS[entry.status]"
             :tone="traceTone"
           />
           <span v-else-if="result">{{
-            entry ? SIMULATOR_TRACE_LABELS[entry.status] : 'Not reached'
+            entry ? ANALYZER_TRACE_LABELS[entry.status] : 'Not reached'
           }}</span>
         </span>
       </span>
@@ -114,8 +107,8 @@ const traceTone = computed(() => {
           @inspect="(target, origin) => $emit('inspect', target, origin)"
         />
         <span v-if="entry" class="inline-flex flex-wrap items-center gap-2 text-xs">
-          <AppStatusLabel :label="SIMULATOR_TRACE_LABELS[entry.status]" :tone="traceTone" />
-          {{ simulatorReason(entry.reason, missingIds) }}
+          <AppStatusLabel :label="ANALYZER_TRACE_LABELS[entry.status]" :tone="traceTone" />
+          {{ analyzerReason(entry.reason, missingIds) }}
         </span>
         <span v-else-if="result" class="text-xs text-muted">
           Not reached{{ wouldMatch ? ' · Would match after the deciding rule' : '' }}

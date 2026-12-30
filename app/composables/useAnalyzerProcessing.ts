@@ -4,11 +4,11 @@ import type {
   FirewallSimulationResult,
   ProcessingCollection,
   SimulationTraceEntry,
-  SimulatorRuleType,
-} from '#shared/types/firewallSimulator'
-import { addressRange } from '#shared/utils/firewallSimulator'
-import { ruleContainsTarget } from '~/utils/simulatorInspection'
-import type { PolicyInspection } from '~/utils/simulatorInspection'
+  AnalyzerRuleType,
+} from '#shared/types/firewallAnalyzer'
+import { addressRange } from '#shared/utils/firewallAnalyzer'
+import { ruleContainsTarget } from '~/utils/analyzerInspection'
+import type { PolicyInspection } from '~/utils/analyzerInspection'
 
 type Rows = PolicyInspection['collections']
 interface PolicyGroup {
@@ -38,7 +38,7 @@ function policyGroups(rows: Rows) {
 }
 
 const termsPattern = /\s+/u
-interface SimulatorProcessing {
+interface AnalyzerProcessing {
   afterCollectionsOpen: Ref<boolean>
   search: Ref<string>
   includeAny: Ref<boolean>
@@ -49,7 +49,7 @@ interface SimulatorProcessing {
   filtered: ComputedRef<boolean>
   ruleCount: ComputedRef<number>
   visibleCollections: ComputedRef<Rows>
-  sections: ComputedRef<{ type: SimulatorRuleType; count: number; groups: PolicyGroup[] }[]>
+  sections: ComputedRef<{ type: AnalyzerRuleType; count: number; groups: PolicyGroup[] }[]>
   groupsExpanded: ComputedRef<boolean>
   isGroupOpen: (id: string) => boolean
   toggleGroup: (id: string) => void
@@ -61,17 +61,17 @@ interface SimulatorProcessing {
   isOpen: (id: string) => boolean
   setCollectionOpen: (id: string, open: boolean) => void
 }
-export function useSimulatorProcessing(
+export function useAnalyzerProcessing(
   getInspection: () => PolicyInspection,
   getResult: () => FirewallSimulationResult | null,
-): SimulatorProcessing {
+): AnalyzerProcessing {
   const afterCollectionsOpen = ref(false)
   const search = ref('')
   const policy = ref('all')
   const action = ref('all')
   const view = ref('all')
   const openCollections = ref(new Set<string>())
-  const types: SimulatorRuleType[] = ['DNAT', 'Network', 'Application']
+  const types: AnalyzerRuleType[] = ['DNAT', 'Network', 'Application']
   const normalizedSearch = computed(() => search.value.trim().toLowerCase())
   const terms = computed(() => normalizedSearch.value.split(termsPattern))
   const addressQuery = computed(() =>

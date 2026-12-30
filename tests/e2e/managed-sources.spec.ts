@@ -134,7 +134,7 @@ test('invalid DNS queries leave the stream intact and a valid DNS run asks befor
   await expect(page.getByText('1 entry', { exact: true })).toBeVisible()
 })
 
-test('the simulator preserves a managed investigation and clearing DNS leaves live logs intact', async ({
+test('the analyzer preserves a managed investigation and clearing DNS leaves live logs intact', async ({
   page,
 }) => {
   await startInvestigation(page)
@@ -143,8 +143,8 @@ test('the simulator preserves a managed investigation and clearing DNS leaves li
   const search = page.getByRole('textbox', { name: 'Domain or DNS search' })
   await search.fill('winatp')
   await expect(page.getByText('1 entry', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Rule simulator' }).click()
-  await expect(page.getByRole('heading', { name: 'Rule simulator', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Rule analyzer' }).click()
+  await expect(page.getByRole('heading', { name: 'Rule analyzer', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Logs & DNS' }).click()
   await expect(dns).toBeChecked()
   await expect(search).toHaveValue('winatp')

@@ -516,7 +516,7 @@ export function useLogsWorkspace(
     () => connecting.value || receiver.status.value !== 'idle' || receiver.receivedCount.value > 0,
   )
   onBeforeRouteLeave(async (to) => {
-    if (managedMode.value && to.path === '/firewall-simulator') {
+    if (managedMode.value && to.path === '/firewall-analyzer') {
       // The managed page stays mounted. Keep the stream and both views together.
       closeDetail()
       settingsOpen.value = false

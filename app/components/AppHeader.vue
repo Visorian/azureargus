@@ -32,10 +32,10 @@ async function leave() {
           >Logs &amp; DNS</NuxtLink
         >
         <NuxtLink
-          to="/firewall-simulator"
+          to="/firewall-analyzer"
           class="app-route-link"
-          :aria-current="$route.path === '/firewall-simulator' ? 'page' : undefined"
-          >Rule simulator</NuxtLink
+          :aria-current="$route.path === '/firewall-analyzer' ? 'page' : undefined"
+          >Rule analyzer</NuxtLink
         >
       </nav>
       <div class="app-header-actions">

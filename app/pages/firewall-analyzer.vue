@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core'
 
-import type { FirewallSnapshot, SimulatorTraffic } from '#shared/types/firewallSimulator'
-import { buildFirewallProcessingPlan } from '#shared/utils/firewallSimulator'
+import type { FirewallSnapshot, AnalyzerTraffic } from '#shared/types/firewallAnalyzer'
+import { buildFirewallProcessingPlan } from '#shared/utils/firewallAnalyzer'
+import type { GroupPath } from '~/utils/analyzerGroups'
+import { inspectPolicy } from '~/utils/analyzerInspection'
 import type { RulePointer } from '~/utils/firewallCoverage'
-import type { GroupPath } from '~/utils/simulatorGroups'
-import { inspectPolicy } from '~/utils/simulatorInspection'
 
-defineOptions({ name: 'FirewallSimulatorPage' })
+defineOptions({ name: 'FirewallAnalyzerPage' })
 definePageMeta({ layout: 'application' })
-useHead({ title: 'Rule simulator | Azure Argus' })
+useHead({ title: 'Rule analyzer | Azure Argus' })
 
 const {
   snapshot,
@@ -44,7 +44,7 @@ const {
   loadSnapshot: setSnapshot,
   simulate: evaluate,
   downloadSnapshot,
-} = useFirewallSimulator()
+} = useFirewallAnalyzer()
 const selectedPolicy = computed(() =>
   policyOptions.value.find(({ value }) => value === policyId.value),
 )
@@ -141,7 +141,7 @@ function backToTest() {
   connectionHeading.value?.focus({ preventScroll: true })
   viewport.value?.scrollTo({ top: 0, behavior: 'instant' })
 }
-async function loadSnapshot(value: FirewallSnapshot, label: string, preset?: SimulatorTraffic) {
+async function loadSnapshot(value: FirewallSnapshot, label: string, preset?: AnalyzerTraffic) {
   setSnapshot(value, label, preset)
   historyOpen.value = recent.value.length > 0
   await nextTick()
@@ -221,12 +221,12 @@ async function hideImportOptions() {
 <template>
   <div
     ref="viewport"
-    class="firewall-simulator touch-fields relative h-full overflow-y-auto bg-default text-default"
+    class="firewall-analyzer touch-fields relative h-full overflow-y-auto bg-default text-default"
   >
-    <div class="simulator-page" :class="{ 'import-open': sourceOpen && !snapshot }">
+    <div class="analyzer-page" :class="{ 'import-open': sourceOpen && !snapshot }">
       <header class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0 flex-1">
-          <h1 class="text-xl font-semibold tracking-tight">Rule simulator</h1>
+          <h1 class="text-xl font-semibold tracking-tight">Rule analyzer</h1>
           <p v-if="snapshot" class="mt-0.5 text-sm wrap-anywhere text-muted">{{ sourceLabel }}</p>
           <p v-else class="mt-1 text-sm text-muted">
             Azure Firewall · Offline simulation · No traffic sent
@@ -241,7 +241,7 @@ async function hideImportOptions() {
             :icon="sourceOpen ? 'i-lucide-chevron-up' : 'i-lucide-upload'"
             :aria-expanded="sourceOpen"
             :aria-label="sourceOpen ? 'Hide import options' : 'Import another configuration'"
-            aria-controls="simulator-source"
+            aria-controls="analyzer-source"
             @click="sourceOpen ? hideImportOptions() : reviewConfiguration()"
           >
             <span class="sm:hidden">{{ sourceOpen ? 'Hide import' : 'Import' }}</span>
@@ -261,12 +261,12 @@ async function hideImportOptions() {
         </div>
       </header>
 
-      <section v-show="sourceOpen" class="simulator-import" aria-label="Configuration">
-        <h2 class="simulator-section-title">
+      <section v-show="sourceOpen" class="analyzer-import" aria-label="Configuration">
+        <h2 class="analyzer-section-title">
           {{ snapshot ? 'Change configuration' : 'Load a configuration' }}
         </h2>
-        <div id="simulator-source" class="simulator-source-body">
-          <FirewallSimulatorSource
+        <div id="analyzer-source" class="analyzer-source-body">
+          <FirewallAnalyzerSource
             ref="sourceComponent"
             :has-configuration="Boolean(snapshot)"
             @load="loadSnapshot"
@@ -294,13 +294,13 @@ async function hideImportOptions() {
           </ul>
         </section>
 
-        <section aria-labelledby="connection-heading" class="simulator-workspace">
+        <section aria-labelledby="connection-heading" class="analyzer-workspace">
           <div class="min-w-0 space-y-3 p-4">
             <h2
               id="connection-heading"
               ref="connectionHeading"
               tabindex="-1"
-              class="simulator-section-title flex items-center gap-2"
+              class="analyzer-section-title flex items-center gap-2"
             >
               <UIcon name="i-lucide-network" class="size-5 text-muted" />Test a connection
             </h2>
@@ -314,9 +314,9 @@ async function hideImportOptions() {
             >
             <div v-show="!hideForm" class="space-y-3">
               <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-                <UFormField label="Evaluate policy" name="simulator-policy">
+                <UFormField label="Evaluate policy" name="analyzer-policy">
                   <USelect
-                    id="simulator-policy"
+                    id="analyzer-policy"
                     v-model:open="policyMenuOpen"
                     v-model="policyId"
                     :items="policyOptions"
@@ -376,9 +376,9 @@ async function hideImportOptions() {
                     :error="fieldErrors.destinationIp"
                     @blur="splitEndpoint"
                   />
-                  <UFormField class="sm:col-span-2" label="IP protocol" name="simulator-protocol">
+                  <UFormField class="sm:col-span-2" label="IP protocol" name="analyzer-protocol">
                     <USelect
-                      id="simulator-protocol"
+                      id="analyzer-protocol"
                       v-model:open="protocolMenuOpen"
                       v-model="traffic.protocol"
                       :items="['TCP', 'UDP', 'ICMP']"
@@ -393,18 +393,18 @@ async function hideImportOptions() {
                     :required="traffic.protocol !== 'ICMP'"
                   >
                     <UInput
-                      id="simulator-port"
+                      id="analyzer-port"
                       v-model.trim="portValue"
                       :placeholder="traffic.protocol === 'ICMP' ? 'Not used' : undefined"
                       inputmode="numeric"
                       :disabled="traffic.protocol === 'ICMP'"
                       :required="traffic.protocol !== 'ICMP'"
-                      class="simulator-identifiers w-full"
+                      class="analyzer-identifiers w-full"
                     />
                   </UFormField>
-                  <UFormField class="col-span-2" label="Direction" name="simulator-direction">
+                  <UFormField class="col-span-2" label="Direction" name="analyzer-direction">
                     <USelect
-                      id="simulator-direction"
+                      id="analyzer-direction"
                       v-model:open="directionMenuOpen"
                       v-model="traffic.direction"
                       :ui="{ itemDescription: 'whitespace-normal' }"
@@ -422,7 +422,7 @@ async function hideImportOptions() {
                   <UFormField
                     class="col-span-2 sm:col-span-3"
                     label="Application protocol"
-                    name="simulator-application"
+                    name="analyzer-application"
                     :help="
                       traffic.direction === 'inbound'
                         ? 'Outbound only'
@@ -432,7 +432,7 @@ async function hideImportOptions() {
                     "
                   >
                     <USelect
-                      id="simulator-application"
+                      id="analyzer-application"
                       v-model:open="applicationMenuOpen"
                       v-model="traffic.applicationProtocol"
                       :disabled="traffic.protocol !== 'TCP' || traffic.direction === 'inbound'"
@@ -454,24 +454,24 @@ async function hideImportOptions() {
                     required
                   >
                     <UInput
-                      id="simulator-host"
+                      id="analyzer-host"
                       v-model.trim="traffic.targetFqdn"
                       required
                       placeholder="Hostname or URL"
                       :spellcheck="false"
                       autocapitalize="off"
                       autocomplete="off"
-                      class="simulator-identifiers w-full"
+                      class="analyzer-identifiers w-full"
                       @blur="normalizeHost"
                     />
                   </UFormField>
                   <UFormField
                     label="Expected outcome"
-                    name="simulator-expected"
+                    name="analyzer-expected"
                     class="col-span-2 sm:col-span-3"
                   >
                     <USelect
-                      id="simulator-expected"
+                      id="analyzer-expected"
                       v-model="expected"
                       :items="[
                         { label: 'No expectation', value: 'Any' },
@@ -556,7 +556,7 @@ async function hideImportOptions() {
                       v-for="(test, index) in recent"
                       :key="index"
                       type="button"
-                      class="simulator-history"
+                      class="analyzer-history"
                       @click="restore(test)"
                     >
                       <span class="sr-only">Restore </span>
@@ -618,7 +618,7 @@ async function hideImportOptions() {
                 <button
                   v-for="test in comparison"
                   :key="test.policyId"
-                  class="simulator-history"
+                  class="analyzer-history"
                   type="button"
                   :aria-current="test.policyId === policyId"
                   @click="restore(test)"
@@ -648,7 +648,7 @@ async function hideImportOptions() {
             </div>
           </div>
 
-          <div class="simulator-verdict">
+          <div class="analyzer-verdict">
             <UButton
               v-if="example"
               icon="i-lucide-arrow-left"
@@ -669,7 +669,7 @@ async function hideImportOptions() {
               :traffic="traffic"
               @trace="traceExample"
             />
-            <FirewallSimulatorResult
+            <FirewallAnalyzerResult
               v-else-if="result && inspection && selectedPolicy"
               ref="resultPanel"
               :key="policyId"
@@ -685,7 +685,7 @@ async function hideImportOptions() {
               @review="reviewConfiguration"
             />
             <template v-else-if="inspection && plan">
-              <h2 class="simulator-section-title">Policy overview</h2>
+              <h2 class="analyzer-section-title">Policy overview</h2>
               <p class="mt-1 text-sm text-muted">
                 {{ inspection.total }} {{ inspection.total === 1 ? 'rule' : 'rules' }} in
                 {{ inspection.collections.length }}
@@ -693,7 +693,7 @@ async function hideImportOptions() {
                 {{ snapshot.ipGroups.length }}
                 {{ snapshot.ipGroups.length === 1 ? 'IP group' : 'IP groups' }} loaded
               </p>
-              <ol class="simulator-phases" aria-label="Rule processing stages">
+              <ol class="analyzer-phases" aria-label="Rule processing stages">
                 <li v-for="phase in phases" :key="phase.type">
                   <span>{{ phase.type }}</span>
                   <strong class="mt-1 block text-lg font-semibold"
@@ -724,12 +724,12 @@ async function hideImportOptions() {
               </dl>
             </template>
             <template v-else>
-              <h2 class="simulator-section-title">{{ policyOptions.length }} policies loaded</h2>
+              <h2 class="analyzer-section-title">{{ policyOptions.length }} policies loaded</h2>
               <button
                 v-for="summary in policySummaries"
                 :key="summary.value"
                 type="button"
-                class="simulator-history border-b border-default"
+                class="analyzer-history border-b border-default"
                 @click="policyId = summary.value"
               >
                 <strong class="flex-1">{{ summary.label }}</strong>
@@ -774,10 +774,10 @@ async function hideImportOptions() {
           />
           <section
             aria-label="Effective processing order"
-            class="simulator-section min-w-0 space-y-3"
+            class="analyzer-section min-w-0 space-y-3"
           >
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="simulator-section-title">Rules</h2>
+              <h2 class="analyzer-section-title">Rules</h2>
               <FirewallProcessingHelp />
               <FirewallIpGroups v-if="snapshot.ipGroups.length" :groups="snapshot.ipGroups" />
             </div>

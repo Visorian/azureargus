@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { SimulatorIpGroup } from '#shared/types/firewallSimulator'
-import { matchesIpGroupAddress } from '~/utils/simulatorInspection'
+import type { AnalyzerIpGroup } from '#shared/types/firewallAnalyzer'
+import { matchesIpGroupAddress } from '~/utils/analyzerInspection'
 
-const props = defineProps<{ groups: SimulatorIpGroup[] }>()
+const props = defineProps<{ groups: AnalyzerIpGroup[] }>()
 const open = ref(false)
 const query = ref('')
 const duplicates = computed(() => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { matchesIpGroupAddress } from '~/utils/simulatorInspection'
-import type { AddressPart } from '~/utils/simulatorPresentation'
+import { matchesIpGroupAddress } from '~/utils/analyzerInspection'
+import type { AddressPart } from '~/utils/analyzerPresentation'
 
 defineProps<{ parts: AddressPart[]; search?: string }>()
 const { copy } = useClipboardFeedback()

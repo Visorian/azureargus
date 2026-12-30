@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import type { PolicyInspection } from '~/utils/analyzerInspection'
 import type { RuleFinding, RulePointer } from '~/utils/firewallCoverage'
-import type { PolicyInspection } from '~/utils/simulatorInspection'
 
 const props = defineProps<{
   rules: NonNullable<RuleFinding['earlier']>

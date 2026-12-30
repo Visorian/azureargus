@@ -3,11 +3,11 @@ import type {
   FirewallSimulationResult,
   FirewallSnapshot,
   FirewallTrafficErrors,
-  SimulatorExpectation,
-  SimulatorIpGroup,
-  SimulatorTraffic,
-} from '#shared/types/firewallSimulator'
-import type { FirewallRange } from '#shared/utils/firewallSimulator'
+  AnalyzerExpectation,
+  AnalyzerIpGroup,
+  AnalyzerTraffic,
+} from '#shared/types/firewallAnalyzer'
+import type { FirewallRange } from '#shared/utils/firewallAnalyzer'
 import {
   addressRange,
   firewallResourceKey,
@@ -17,7 +17,7 @@ import {
   simulateFirewallTraffic,
   validateFirewallTraffic,
   verifyFirewallOutcome,
-} from '#shared/utils/firewallSimulator'
+} from '#shared/utils/firewallAnalyzer'
 
 import { intersectRanges, mergeRanges } from './firewallCoverage'
 import { coalesce, difference, exampleAddress, ipv4, maxRegions } from './trafficFlow'
@@ -31,7 +31,7 @@ export interface GroupOption {
   addresses: string[]
 }
 
-export interface ConnectionInput extends SimulatorTraffic {
+export interface ConnectionInput extends AnalyzerTraffic {
   sourceGroup: string
   destinationGroup: string
 }
@@ -43,7 +43,7 @@ export interface GroupPath extends Decision, Endpoints {
   pairs: bigint
 }
 
-export function groupProblem(group: SimulatorIpGroup | undefined): string | undefined {
+export function groupProblem(group: AnalyzerIpGroup | undefined): string | undefined {
   if (!group) {
     return 'IP group unavailable'
   }
@@ -132,7 +132,7 @@ function checkSize(size: number) {
   }
 }
 
-export function exampleConnection(input: SimulatorTraffic, path: Endpoints): SimulatorTraffic {
+export function exampleConnection(input: AnalyzerTraffic, path: Endpoints): AnalyzerTraffic {
   const source = exampleAddress(path.source)
   const destination = exampleAddress(path.destination)
   if (source === undefined || destination === undefined) {
@@ -239,7 +239,7 @@ export const verificationOrder: ReturnType<typeof verifyFirewallOutcome>[] = [
 
 export function verification(
   result: GroupResult | Decision,
-  expected: SimulatorExpectation,
+  expected: AnalyzerExpectation,
 ): ReturnType<typeof verifyFirewallOutcome> {
   if (!('paths' in result)) {
     return verifyFirewallOutcome(result.verdict, expected, result.cause)

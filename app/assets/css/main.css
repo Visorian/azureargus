@@ -584,7 +584,7 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   overflow-wrap: anywhere;
 }
 
-.simulator-page {
+.analyzer-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
@@ -593,65 +593,65 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   max-width: 1520px;
   margin-inline: auto;
 }
-.simulator-page.import-open {
+.analyzer-page.import-open {
   max-width: 1140px;
 }
-.simulator-section {
+.analyzer-section {
   border-top: 1px solid var(--ui-border);
   padding-top: 12px;
 }
-.simulator-section-title {
+.analyzer-section-title {
   font-size: 18px;
   line-height: 1.4;
   font-weight: 600;
 }
-.simulator-import,
-.simulator-workspace {
+.analyzer-import,
+.analyzer-workspace {
   min-width: 0;
   border: 1px solid var(--ui-border);
   border-radius: 10px;
 }
-.simulator-import {
+.analyzer-import {
   padding: 20px;
 }
-.simulator-source-body {
+.analyzer-source-body {
   margin-top: 16px;
 }
-.simulator-workspace {
+.analyzer-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.simulator-verdict {
+.analyzer-verdict {
   min-width: 0;
   padding: 16px;
   border-radius: 0 0 10px 10px;
   border-top: 1px solid var(--ui-border);
   background: color-mix(in srgb, var(--ui-bg-muted) 70%, var(--ui-bg));
 }
-.simulator-verdict:has(.simulator-result) {
+.analyzer-verdict:has(.analyzer-result) {
   border-top: 3px solid var(--status-color);
 }
-.simulator-verdict:has([data-tone='success'].simulator-result) {
+.analyzer-verdict:has([data-tone='success'].analyzer-result) {
   --status-color: var(--ui-success);
 }
-.simulator-verdict:has([data-tone='error'].simulator-result) {
+.analyzer-verdict:has([data-tone='error'].analyzer-result) {
   --status-color: var(--ui-error);
 }
-.simulator-verdict:has([data-tone='warning'].simulator-result) {
+.analyzer-verdict:has([data-tone='warning'].analyzer-result) {
   --status-color: var(--ui-warning);
 }
-.simulator-phases {
+.analyzer-phases {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-block: 16px;
   border-block: 1px solid var(--ui-border);
   font-size: 14px;
 }
-.simulator-phases li {
+.analyzer-phases li {
   padding: 12px 0;
   position: relative;
 }
-.simulator-phases li + li::before {
+.analyzer-phases li + li::before {
   content: '›';
   color: var(--ui-text-muted);
   position: absolute;
@@ -659,7 +659,7 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   top: 30%;
   font-size: 22px;
 }
-.simulator-history {
+.analyzer-history {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -671,17 +671,17 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   text-align: left;
   overflow-wrap: anywhere;
 }
-.simulator-history:is(:hover, [aria-current='true']) {
+.analyzer-history:is(:hover, [aria-current='true']) {
   background: var(--ui-bg-muted);
 }
-.simulator-checks {
+.analyzer-checks {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.simulator-identifiers :is(input, textarea) {
+.analyzer-identifiers :is(input, textarea) {
   font-family: var(--font-mono);
 }
-.simulator-result,
+.analyzer-result,
 .processing-rule {
   scroll-margin-block: 20px;
 }
@@ -927,21 +927,21 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   box-shadow: inset 3px 0 0 var(--ui-primary);
 }
 @media (width >= 64rem) {
-  .simulator-workspace {
+  .analyzer-workspace {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   }
-  .simulator-verdict {
+  .analyzer-verdict {
     border-left: 1px solid var(--ui-border);
     border-top: 0;
     border-radius: 0 10px 10px 0;
   }
-  .simulator-verdict:has(.simulator-result) {
+  .analyzer-verdict:has(.analyzer-result) {
     border-top: 0;
     border-left: 3px solid var(--status-color);
   }
 }
 @media (width < 64rem) {
-  .simulator-page {
+  .analyzer-page {
     padding: 12px;
   }
   .processing-collection {
@@ -955,24 +955,24 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
     grid-column: 2/-1;
     justify-content: flex-start;
   }
-  .simulator-history,
+  .analyzer-history,
   .compact-disclosure.app-disclosure > summary {
     min-height: 44px;
   }
 }
 @media (width < 40rem) {
-  .simulator-page {
+  .analyzer-page {
     padding: 12px;
     gap: 12px;
   }
-  .simulator-workspace > div,
-  .simulator-import {
+  .analyzer-workspace > div,
+  .analyzer-import {
     padding: 12px;
   }
-  .simulator-phases {
+  .analyzer-phases {
     font-size: 12px;
   }
-  .simulator-phases li + li::before {
+  .analyzer-phases li + li::before {
     left: -13%;
     font-size: 16px;
   }
@@ -2130,10 +2130,10 @@ button.app-identity {
     align-self: start;
   }
 }
-/* With a mouse on a wide screen the logs workspace and rule simulator use the compact scale:
+/* With a mouse on a wide screen the logs workspace and rule analyzer use the compact scale:
    32px fields and actions, 28px switches and Settings. Touch keeps 44px targets. */
 @media (width >= 64rem) and (pointer: fine) {
-  :is(.logs-workspace, .firewall-simulator) :is(.app-button, .app-control):not(textarea) {
+  :is(.logs-workspace, .firewall-analyzer) :is(.app-button, .app-control):not(textarea) {
     min-height: 32px;
     height: 32px;
     padding-block: 0;

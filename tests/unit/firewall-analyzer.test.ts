@@ -1,9 +1,5 @@
-import {
-  exampleConnection,
-  simulateConnection,
-  verification,
-} from '../../app/utils/simulatorGroups'
-import { closestRules, inspectPolicy, ruleEvidence } from '../../app/utils/simulatorInspection'
+import { exampleConnection, simulateConnection, verification } from '../../app/utils/analyzerGroups'
+import { closestRules, inspectPolicy, ruleEvidence } from '../../app/utils/analyzerInspection'
 import {
   exampleAddress,
   exampleService,
@@ -30,7 +26,7 @@ import {
   reachesHere,
   targetName,
 } from '../../app/utils/trafficView'
-import type { SimulatorTraffic } from '../../shared/types/firewallSimulator'
+import type { AnalyzerTraffic } from '../../shared/types/firewallAnalyzer'
 import {
   addressRange,
   buildFirewallProcessingPlan,
@@ -39,7 +35,7 @@ import {
   normalizeFirewallSnapshot,
   parseFirewallSnapshot,
   simulateFirewallTraffic,
-} from '../../shared/utils/firewallSimulator'
+} from '../../shared/utils/firewallAnalyzer'
 
 const rootId =
   '/subscriptions/test/resourceGroups/firewall/providers/Microsoft.Network/firewallPolicies/base'
@@ -49,7 +45,7 @@ const siblingId =
   '/subscriptions/test/resourceGroups/firewall/providers/Microsoft.Network/firewallPolicies/sibling'
 const ipGroupId =
   '/subscriptions/test/resourceGroups/firewall/providers/Microsoft.Network/ipGroups/clients'
-const traffic: SimulatorTraffic = {
+const traffic: AnalyzerTraffic = {
   applicationProtocol: 'Https',
   destinationIp: '203.0.113.10',
   destinationPort: '443',
@@ -108,7 +104,7 @@ function policy(id: string, groups: Record<string, unknown>[], basePolicyId?: st
 
 function evaluate(
   resources: unknown,
-  targetTraffic: SimulatorTraffic = traffic,
+  targetTraffic: AnalyzerTraffic = traffic,
   selectedPolicyId = rootId,
 ) {
   const snapshot = normalizeFirewallSnapshot(resources)
@@ -531,7 +527,7 @@ describe('traffic split and trace', () => {
     expect(flowChoices(flow, outside.ranges)).toHaveLength(1)
   })
 
-  it('traces the same first match as the simulator and previews a missing rule', () => {
+  it('traces the same first match as the analyzer and previews a missing rule', () => {
     const { flow, plan, snapshot, target, byId } = inspectFlow(layered)
     const statuses = { 'no-match': 'miss', match: 'match', unknown: 'possible', skipped: 'empty' }
     const destination = address('203.0.113.10')

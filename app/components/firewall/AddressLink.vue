@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AddressPart } from '~/utils/simulatorPresentation'
+import type { AddressPart } from '~/utils/analyzerPresentation'
 
 defineProps<{ parts: AddressPart[] }>()
 defineSlots<{ default: () => unknown }>()

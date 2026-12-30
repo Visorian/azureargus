@@ -27,7 +27,7 @@ onDeactivated(() => {
           <dt class="font-medium">First match wins</dt>
           <dd class="text-muted">
             Parent policy → group priority → collection priority → rule order. Lowest numbers first.
-            The simulator excludes parent DNAT rules.
+            The analyzer excludes parent DNAT rules.
           </dd>
         </div>
         <div>

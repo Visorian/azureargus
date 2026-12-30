@@ -238,7 +238,7 @@ test('managed sources keep Azure browser sign-in disabled even with a public cli
   page,
 }) => {
   await mockManagedDeployment(page, { eventHub: true, logAnalytics: false })
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('radio', { name: 'Live Azure', exact: true }).check()
   await expect(
     page.getByText('Azure browser sign-in is not configured for this deployment.'),

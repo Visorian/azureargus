@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InspectedRule, PolicyInspection } from '~/utils/simulatorInspection'
+import type { InspectedRule, PolicyInspection } from '~/utils/analyzerInspection'
 import type { Step, TrafficFlow } from '~/utils/trafficFlow'
 import {
   exampleAddress,

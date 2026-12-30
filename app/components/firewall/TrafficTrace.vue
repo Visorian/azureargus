@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { addressRange } from '#shared/utils/firewallSimulator'
+import { addressRange } from '#shared/utils/firewallAnalyzer'
+import type { InspectedRule, PolicyInspection } from '~/utils/analyzerInspection'
+import { addressSummary } from '~/utils/analyzerPresentation'
 import { ruleKey } from '~/utils/firewallCoverage'
-import type { InspectedRule, PolicyInspection } from '~/utils/simulatorInspection'
-import { addressSummary } from '~/utils/simulatorPresentation'
 import type { FlowBranch, Step, TrafficFlow } from '~/utils/trafficFlow'
 import {
   exampleAddress,

@@ -1,11 +1,11 @@
-import type { SimulatorAction } from '#shared/types/firewallSimulator'
-import type { FirewallRange as Range } from '#shared/utils/firewallSimulator'
-import { addressRange } from '#shared/utils/firewallSimulator'
+import type { AnalyzerAction } from '#shared/types/firewallAnalyzer'
+import type { FirewallRange as Range } from '#shared/utils/firewallAnalyzer'
+import { addressRange } from '#shared/utils/firewallAnalyzer'
 
+import type { InspectedRule, PolicyInspection } from './analyzerInspection'
+import { addressSummary } from './analyzerPresentation'
 import { intersectRanges, mergeRanges, strings } from './firewallCoverage'
 import type { RulePointer } from './firewallCoverage'
-import type { InspectedRule, PolicyInspection } from './simulatorInspection'
-import { addressSummary } from './simulatorPresentation'
 import {
   coalesce,
   destinationName,
@@ -66,7 +66,7 @@ export function isAffected(branch: FlowBranch): boolean {
   return branch === 'opposite' || branch === 'conflict'
 }
 
-export function flowIcons(action: SimulatorAction): Record<FlowBranch, string> {
+export function flowIcons(action: AnalyzerAction): Record<FlowBranch, string> {
   return {
     opposite: action === 'Allow' ? 'i-lucide-circle-stop' : 'i-lucide-arrow-up-right',
     conflict: 'i-lucide-circle-help',
@@ -76,7 +76,7 @@ export function flowIcons(action: SimulatorAction): Record<FlowBranch, string> {
   }
 }
 
-export function flowTitles(action: SimulatorAction): Record<FlowBranch, string> {
+export function flowTitles(action: AnalyzerAction): Record<FlowBranch, string> {
   return {
     Deny: {
       opposite: 'Bypasses deny',
@@ -122,7 +122,7 @@ export function matchCondition(detail: InspectedRule): string {
 }
 
 export function flowHeadline(
-  action: SimulatorAction,
+  action: AnalyzerAction,
   groups: FlowGroup[],
   service: string,
 ): { title: string; hint: string } {

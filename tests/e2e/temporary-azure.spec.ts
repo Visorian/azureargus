@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { FIREWALL_SIMULATOR_EXAMPLE } from '../../app/utils/firewallSimulatorExample'
+import { FIREWALL_ANALYZER_EXAMPLE } from '../../app/utils/firewallAnalyzerExample'
 import { openSettings } from './support/logsWorkspace'
 import {
   mockTemporaryAzure,
@@ -111,12 +111,12 @@ test('temporary Azure flows stay browser-direct', async ({ page }) => {
   expect(traffic.sameOriginRequests.every((request) => request.authorization === null)).toBe(true)
 })
 
-test('keeps Azure account, directory and workspace consistent across simulator and Logs', async ({
+test('keeps Azure account, directory and workspace consistent across analyzer and Logs', async ({
   page,
 }) => {
   const { account, azureRequests } = await mockTemporaryAzure(page)
   const firstAccount = { ...account }
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('radio', { name: 'Live Azure' }).check()
   await page.getByRole('button', { name: 'Connect to Azure' }).click()
   await expect(page.getByText(account.username, { exact: true })).toBeVisible()
@@ -134,7 +134,7 @@ test('keeps Azure account, directory and workspace consistent across simulator a
 
   let drawer = await openLogAnalytics()
   await drawer.getByRole('button', { name: 'Close' }).click()
-  await page.getByRole('link', { name: 'Rule simulator' }).click()
+  await page.getByRole('link', { name: 'Rule analyzer' }).click()
   await expect(page.getByText(firstAccount.username, { exact: true })).toBeVisible()
   await expect(page.getByLabel('Tenant ID', { exact: true })).toHaveValue(firstAccount.tenantId)
   account.username = 'another@example.com'
@@ -151,14 +151,14 @@ test('keeps Azure account, directory and workspace consistent across simulator a
   await expect(drawer.getByText(account.tenantId, { exact: true })).toHaveCount(0)
   await expect(drawer.getByText(account.workspaceId, { exact: true })).toHaveCount(0)
   await drawer.getByRole('button', { name: 'Close' }).click()
-  await page.getByRole('link', { name: 'Rule simulator' }).click()
+  await page.getByRole('link', { name: 'Rule analyzer' }).click()
   await expect(page.getByRole('button', { name: 'Connect to Azure' })).toBeVisible()
   await expect(page.getByLabel('Tenant ID', { exact: true })).toHaveValue('')
   await expect(page.getByText(account.username, { exact: true })).toHaveCount(0)
   expect(azureRequests.filter((request) => request.pathname === '/tenants')).toHaveLength(4)
 })
 
-test('retries failed discovery with the account connected in the simulator', async ({ page }) => {
+test('retries failed discovery with the account connected in the analyzer', async ({ page }) => {
   const { account } = await mockTemporaryAzure(page)
   await page.route(
     'https://management.azure.com/tenants?**',
@@ -171,7 +171,7 @@ test('retries failed discovery with the account connected in the simulator', asy
     },
     { times: 1 },
   )
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('radio', { name: 'Live Azure' }).check()
   await page.getByRole('button', { name: 'Connect to Azure' }).click()
   await expect(page.getByText(account.username, { exact: true })).toBeVisible()
@@ -184,7 +184,7 @@ test('retries failed discovery with the account connected in the simulator', asy
   await expect(drawer.getByText(readinessSummary)).toBeVisible()
 })
 
-test('signing in from Logs initializes a fresh simulator session until page exit', async ({
+test('signing in from Logs initializes a fresh analyzer session until page exit', async ({
   page,
 }) => {
   const { account } = await mockTemporaryAzure(page)
@@ -194,7 +194,7 @@ test('signing in from Logs initializes a fresh simulator session until page exit
   await drawer.getByRole('button', { name: 'Connect to Azure' }).click()
   await expect(drawer.getByText(account.workspaceId, { exact: true })).toBeVisible()
   await drawer.getByRole('button', { name: 'Close' }).click()
-  await page.getByRole('link', { name: 'Rule simulator' }).click()
+  await page.getByRole('link', { name: 'Rule analyzer' }).click()
   await page.getByRole('radio', { name: 'Live Azure' }).check()
   await expect(page.getByText(account.username, { exact: true })).toBeVisible()
   await expect(page.getByLabel('Tenant ID', { exact: true })).toHaveValue(account.tenantId)
@@ -204,12 +204,12 @@ test('signing in from Logs initializes a fresh simulator session until page exit
   await expect(page.getByLabel('Tenant ID', { exact: true })).toHaveValue('')
 })
 
-test('offline simulator imports start no Azure discovery', async ({ page }) => {
+test('offline analyzer imports start no Azure discovery', async ({ page }) => {
   const traffic = await mockTemporaryAzure(page)
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page
     .getByLabel('Configuration text', { exact: true })
-    .fill(JSON.stringify(FIREWALL_SIMULATOR_EXAMPLE))
+    .fill(JSON.stringify(FIREWALL_ANALYZER_EXAMPLE))
   await page.getByRole('button', { name: 'Load configuration', exact: true }).click()
   await expect(page.getByLabel('Effective processing order')).toBeVisible()
   expect(traffic.azureRequests).toEqual([])

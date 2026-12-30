@@ -4,10 +4,10 @@ import { useElementSize } from '@vueuse/core'
 import type {
   FirewallProcessingPlan,
   FirewallSimulationResult,
-} from '#shared/types/firewallSimulator'
+} from '#shared/types/firewallAnalyzer'
+import type { PolicyInspection } from '~/utils/analyzerInspection'
+import { analyzerCollectionState } from '~/utils/analyzerPresentation'
 import type { RulePointer } from '~/utils/firewallCoverage'
-import type { PolicyInspection } from '~/utils/simulatorInspection'
-import { simulatorCollectionState } from '~/utils/simulatorPresentation'
 import type { FlowOrigin } from '~/utils/trafficView'
 
 const props = defineProps<{
@@ -41,7 +41,7 @@ const {
   clearFilters,
   isOpen,
   setCollectionOpen,
-} = useSimulatorProcessing(
+} = useAnalyzerProcessing(
   () => props.inspection,
   () => props.result,
 )
@@ -122,7 +122,7 @@ function toggleAll(id: string) {
   }
 }
 function state(id: string) {
-  return simulatorCollectionState(traceByCollection.value.get(id))
+  return analyzerCollectionState(traceByCollection.value.get(id))
 }
 function clearSearch() {
   search.value = ''

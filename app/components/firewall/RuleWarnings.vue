@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InspectedRule } from '~/utils/simulatorInspection'
+import type { InspectedRule } from '~/utils/analyzerInspection'
 
 defineProps<{ detail: InspectedRule }>()
 </script>

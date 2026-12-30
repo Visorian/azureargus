@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import type { InspectedRule, PolicyInspection } from '~/utils/analyzerInspection'
 import type { RulePointer } from '~/utils/firewallCoverage'
-import type { InspectedRule, PolicyInspection } from '~/utils/simulatorInspection'
 import { trafficFlow } from '~/utils/trafficFlow'
 import type { FlowOrigin, FlowView } from '~/utils/trafficView'
 import { initialView } from '~/utils/trafficView'

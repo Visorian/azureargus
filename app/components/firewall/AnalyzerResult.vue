@@ -1,33 +1,33 @@
 <script setup lang="ts">
 import type {
   FirewallSimulationResult,
-  SimulatorExpectation,
-  SimulatorTraffic,
-} from '#shared/types/firewallSimulator'
-import { verifyFirewallOutcome } from '#shared/utils/firewallSimulator'
-import type { RulePointer } from '~/utils/firewallCoverage'
-import { closestRules, ruleEvidence } from '~/utils/simulatorInspection'
-import type { PolicyInspection } from '~/utils/simulatorInspection'
+  AnalyzerExpectation,
+  AnalyzerTraffic,
+} from '#shared/types/firewallAnalyzer'
+import { verifyFirewallOutcome } from '#shared/utils/firewallAnalyzer'
+import { closestRules, ruleEvidence } from '~/utils/analyzerInspection'
+import type { PolicyInspection } from '~/utils/analyzerInspection'
 import {
-  simulatorResultPresentation,
-  SIMULATOR_TRACE_LABELS,
+  analyzerResultPresentation,
+  ANALYZER_TRACE_LABELS,
   verificationTone,
-} from '~/utils/simulatorPresentation'
+} from '~/utils/analyzerPresentation'
+import type { RulePointer } from '~/utils/firewallCoverage'
 
 const props = defineProps<{
   result: FirewallSimulationResult
-  traffic: SimulatorTraffic
+  traffic: AnalyzerTraffic
   inspection: PolicyInspection
   policy: { label: string; value: string }
   summary: string
   notes: string[]
   needsConfiguration: boolean
-  expected: SimulatorExpectation
+  expected: AnalyzerExpectation
 }>()
 defineEmits<{ inspect: [target?: RulePointer]; review: [] }>()
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
 const panel = useTemplateRef<HTMLElement>('panel')
-const presentation = computed(() => simulatorResultPresentation(props.result))
+const presentation = computed(() => analyzerResultPresentation(props.result))
 const verification = computed(() =>
   verifyFirewallOutcome(props.result.verdict, props.expected, props.result.cause),
 )
@@ -137,7 +137,7 @@ defineExpose({ focus })
     role="status"
     aria-live="off"
     aria-labelledby="simulation-result"
-    class="simulator-result min-w-0 space-y-3 wrap-anywhere"
+    class="analyzer-result min-w-0 space-y-3 wrap-anywhere"
     :data-tone="outcomeTone"
   >
     <div>
@@ -293,7 +293,7 @@ defineExpose({ focus })
                   :class="check.status === 'match' ? 'text-success' : 'text-warning'"
                   class="size-4 shrink-0"
                 />
-                <span class="sr-only">{{ SIMULATOR_TRACE_LABELS[check.status] }}</span
+                <span class="sr-only">{{ ANALYZER_TRACE_LABELS[check.status] }}</span
                 >{{ check.field }}
               </span>
             </th>
