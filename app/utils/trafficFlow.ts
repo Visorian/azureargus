@@ -1,5 +1,5 @@
-import type { SimulatorAction } from '#shared/types/firewallSimulator'
-import type { FirewallRange as Range } from '#shared/utils/firewallSimulator'
+import type { AnalyzerAction } from '#shared/types/firewallAnalyzer'
+import type { FirewallRange as Range } from '#shared/utils/firewallAnalyzer'
 import {
   addressRange,
   globalServiceTag,
@@ -7,11 +7,11 @@ import {
   portRange,
   privateNetworks,
   PUBLIC_SERVICE_TAG,
-} from '#shared/utils/firewallSimulator'
+} from '#shared/utils/firewallAnalyzer'
 
+import type { InspectedRule, PolicyInspection } from './analyzerInspection'
 import { intersectRanges, mergeRanges, readScope, ruleKey, strings } from './firewallCoverage'
 import type { RulePointer } from './firewallCoverage'
-import type { InspectedRule, PolicyInspection } from './simulatorInspection'
 
 export interface Region {
   source: Range[]
@@ -21,7 +21,7 @@ export interface Region {
 
 export interface Step {
   detail: InspectedRule
-  action: SimulatorAction
+  action: AnalyzerAction
   ordinal: number
 }
 

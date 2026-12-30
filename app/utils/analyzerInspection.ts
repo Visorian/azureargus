@@ -2,13 +2,13 @@ import type {
   FirewallProcessingPlan,
   FirewallSimulationResult,
   FirewallSnapshot,
-  SimulatorRule,
-  SimulatorTraffic,
-  SimulatorExpectation,
-  SimulatorIpGroup,
+  AnalyzerRule,
+  AnalyzerTraffic,
+  AnalyzerExpectation,
+  AnalyzerIpGroup,
   SimulationTraceEntry,
   ProcessingCollection,
-} from '#shared/types/firewallSimulator'
+} from '#shared/types/firewallAnalyzer'
 import {
   addressMatches,
   addressRange,
@@ -17,14 +17,14 @@ import {
   portRange,
   translatedEndpoint,
   verifyFirewallOutcome,
-} from '#shared/utils/firewallSimulator'
-import type { AddressPart } from '~/utils/simulatorPresentation'
+} from '#shared/utils/firewallAnalyzer'
+import type { AddressPart } from '~/utils/analyzerPresentation'
 import {
   addressSummary,
   resourceName,
-  simulatorAddresses,
-  simulatorProtocols,
-} from '~/utils/simulatorPresentation'
+  analyzerAddresses,
+  analyzerProtocols,
+} from '~/utils/analyzerPresentation'
 
 import { checkCoverage, strings } from './firewallCoverage'
 import type { CheckedRule, CoverageLimit, RuleFinding, RulePointer } from './firewallCoverage'
@@ -34,7 +34,7 @@ interface RuleAddress {
   group: string
 }
 export interface InspectedRule extends RulePointer {
-  rule: SimulatorRule
+  rule: AnalyzerRule
   source: RuleAddress[]
   destination: RuleAddress[]
   from: AddressPart[]
@@ -48,9 +48,9 @@ export interface InspectedRule extends RulePointer {
 }
 
 function references(
-  rule: SimulatorRule,
+  rule: AnalyzerRule,
   side: 'source' | 'destination',
-  groups: Map<string, SimulatorIpGroup>,
+  groups: Map<string, AnalyzerIpGroup>,
   issues: RuleFinding[],
 ) {
   const addresses = strings(rule, `${side}Addresses`).map((pattern) => ({ pattern, group: '' }))
@@ -124,6 +124,58 @@ export function needsReview(finding: RuleFinding): boolean {
   return impact(finding) > 1
 }
 
+export function describeRule(
+  collection: ProcessingCollection,
+  rule: AnalyzerRule,
+  ruleIndex: number,
+  groups: Map<string, AnalyzerIpGroup>,
+  earlier?: CheckedRule[],
+): InspectedRule {
+  const issues: RuleFinding[] = []
+  const source = references(rule, 'source', groups, issues)
+  const destination = references(rule, 'destination', groups, issues)
+  const from = analyzerAddresses(rule, groups, 'source')
+  const to = analyzerAddresses(rule, groups, 'destination')
+  const service = analyzerProtocols(rule)
+  const translation = rule.ruleType === 'DNAT' ? translatedEndpoint(rule.properties, rule.name) : ''
+  const limit = earlier
+    ? checkCoverage(
+        earlier,
+        collection,
+        ruleIndex,
+        source.map((item) => item.pattern),
+        destination.map((item) => item.pattern),
+        translation,
+        issues,
+      )
+    : undefined
+  return {
+    rule,
+    collectionId: collection.id,
+    ruleIndex,
+    source,
+    destination,
+    from,
+    to,
+    service,
+    translation,
+    issues: earlier ? issues : [],
+    limit,
+    priority: earlier !== undefined && issues.some((issue) => needsReview(issue)),
+    searchText: [
+      rule.name,
+      ...[...from, ...to].flatMap((part) => [part.label, part.groupId, part.values.join('\n')]),
+      service,
+      translation,
+      limit?.label,
+      limit?.reason,
+      ...issues.map((issue) => issue.title),
+    ]
+      .join('\n')
+      .toLowerCase(),
+  }
+}
+
 export function inspectPolicy(
   plan: FirewallProcessingPlan,
   snapshot: FirewallSnapshot,
@@ -143,49 +195,7 @@ export function inspectPolicy(
       .join('\n')
       .toLowerCase(),
     rules: collection.rules.map((rule, ruleIndex) => {
-      const issues: RuleFinding[] = []
-      const source = references(rule, 'source', groups, issues)
-      const destination = references(rule, 'destination', groups, issues)
-      const from = simulatorAddresses(rule, groups, 'source')
-      const to = simulatorAddresses(rule, groups, 'destination')
-      const service = simulatorProtocols(rule)
-      const translation =
-        rule.ruleType === 'DNAT' ? translatedEndpoint(rule.properties, rule.name) : ''
-      const limit = checkCoverage(
-        earlier,
-        collection,
-        ruleIndex,
-        source.map((item) => item.pattern),
-        destination.map((item) => item.pattern),
-        translation,
-        issues,
-      )
-      const detail: InspectedRule = {
-        rule,
-        collectionId: collection.id,
-        ruleIndex,
-        source,
-        destination,
-        from,
-        to,
-        service,
-        translation,
-        issues,
-        limit,
-        priority: issues.some((issue) => needsReview(issue)),
-        searchText: [
-          rule.name,
-          ...[...from, ...to].flatMap((part) => [part.label, part.groupId, part.values.join('\n')]),
-          service,
-          translation,
-          limit?.label,
-          limit?.reason,
-          ...issues.map((issue) => issue.title),
-        ]
-          .join('\n')
-          .toLowerCase(),
-      }
-      return detail
+      return describeRule(collection, rule, ruleIndex, groups, earlier)
     }),
   }))
   const rules = collections.flatMap((item) => item.rules)
@@ -337,7 +347,7 @@ interface Evidence {
 export function ruleEvidence(
   inspection: PolicyInspection,
   entry: SimulationTraceEntry,
-  traffic: SimulatorTraffic,
+  traffic: AnalyzerTraffic,
 ): Evidence | undefined {
   const item = inspection.byId.get(entry.collectionId)
   const detail = item?.rules[entry.ruleIndex]
@@ -419,7 +429,7 @@ function addressRelevance(addresses: RuleAddress[], target: string) {
   }
   return score
 }
-function relevance(row: Evidence, traffic: SimulatorTraffic) {
+function relevance(row: Evidence, traffic: AnalyzerTraffic) {
   if (row.collection.ruleType !== 'Application') {
     return (
       addressRelevance(row.detail.source, traffic.sourceIp) +
@@ -431,8 +441,8 @@ function relevance(row: Evidence, traffic: SimulatorTraffic) {
 export function closestRules(
   inspection: PolicyInspection,
   result: FirewallSimulationResult,
-  traffic: SimulatorTraffic,
-  expected: SimulatorExpectation = 'Any',
+  traffic: AnalyzerTraffic,
+  expected: AnalyzerExpectation = 'Any',
 ): (Evidence & { misses: Condition[] })[] {
   return result.trace
     .filter((entry) => entry.status === 'no-match')

@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import type { SimulatorExpectation, SimulatorTraffic } from '#shared/types/firewallSimulator'
-import { verification, verificationOrder, verdictTone } from '~/utils/simulatorGroups'
-import type { GroupPath, GroupResult } from '~/utils/simulatorGroups'
-import { verificationTone } from '~/utils/simulatorPresentation'
+import type { AnalyzerExpectation, AnalyzerTraffic } from '#shared/types/firewallAnalyzer'
+import { verification, verificationOrder, verdictTone } from '~/utils/analyzerGroups'
+import type { GroupPath, GroupResult } from '~/utils/analyzerGroups'
+import { verificationTone } from '~/utils/analyzerPresentation'
 import { formatAddress } from '~/utils/trafficFlow'
 
 const offset = defineModel<number>('offset', { required: true })
 const props = defineProps<{
   result: GroupResult
-  expected: SimulatorExpectation
+  expected: AnalyzerExpectation
   source: string
   destination: string
-  traffic: SimulatorTraffic
+  traffic: AnalyzerTraffic
 }>()
 defineEmits<{ trace: [path: GroupPath] }>()
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
@@ -52,7 +52,7 @@ defineExpose({ focus })
 </script>
 <template>
   <section
-    class="simulator-result min-w-0 space-y-3 wrap-anywhere"
+    class="analyzer-result min-w-0 space-y-3 wrap-anywhere"
     aria-label="IP group results"
     :data-tone="tone"
   >

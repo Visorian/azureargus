@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import type { PolicyInspection } from '~/utils/analyzerInspection'
 import type { RulePointer } from '~/utils/firewallCoverage'
-import type { PolicyInspection } from '~/utils/simulatorInspection'
 
 const props = defineProps<{ inspection: PolicyInspection; incomplete: boolean }>()
 defineEmits<{ inspect: [target: RulePointer]; filter: [value: string] }>()
@@ -53,14 +53,14 @@ function toggleChecks() {
     !open.value &&
     root &&
     root.getBoundingClientRect().top <
-      (root.closest('.firewall-simulator')?.getBoundingClientRect().top ?? 0)
+      (root.closest('.firewall-analyzer')?.getBoundingClientRect().top ?? 0)
   ) {
     root.scrollIntoView({ block: 'start', behavior: 'instant' })
   }
 }
 </script>
 <template>
-  <section ref="section" class="simulator-checks" aria-label="Configuration checks">
+  <section ref="section" class="analyzer-checks" aria-label="Configuration checks">
     <div class="sticky top-0 z-4 flex flex-wrap items-center gap-x-4 bg-default">
       <h2 class="min-w-0 grow">
         <button
@@ -129,7 +129,7 @@ function toggleChecks() {
           >
           <template #content>
             <p>
-              The simulator can’t always tell whether earlier or later rules outside this list match
+              The analyzer can’t always tell whether earlier or later rules outside this list match
               the same traffic.
             </p>
             <div v-for="[label, reasons] in comparisonReasons" :key="label">
@@ -196,7 +196,7 @@ function toggleChecks() {
                 v-for="member in members"
                 :key="`${member.collectionId}:${member.ruleIndex}`"
                 type="button"
-                class="simulator-history"
+                class="analyzer-history"
                 @click="$emit('inspect', member)"
               >
                 <span class="sr-only">Inspect {{ title.toLowerCase() }} </span>

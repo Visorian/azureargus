@@ -5,50 +5,50 @@ import type {
   FirewallSimulationResult,
   FirewallSnapshot,
   FirewallTrafficErrors,
-  SimulatorExpectation,
-  SimulatorTraffic,
-} from '#shared/types/firewallSimulator'
+  AnalyzerExpectation,
+  AnalyzerTraffic,
+} from '#shared/types/firewallAnalyzer'
 import {
   buildFirewallProcessingPlan,
   exportFirewallSnapshot,
   firewallResourceKey,
   laterMatch,
   simulateFirewallTraffic,
-} from '#shared/utils/firewallSimulator'
+} from '#shared/utils/firewallAnalyzer'
 import type {
   ConnectionInput,
   ConnectionResult,
   GroupOption,
   GroupPath,
   GroupResult,
-} from '~/utils/simulatorGroups'
+} from '~/utils/analyzerGroups'
 import {
   connectionErrors,
   exampleConnection,
   groupProblem,
   simulateConnection,
   verification,
-} from '~/utils/simulatorGroups'
+} from '~/utils/analyzerGroups'
 import {
   resourceName,
-  simulatorReason,
-  simulatorResultPresentation,
+  analyzerReason,
+  analyzerResultPresentation,
   verificationTone,
-} from '~/utils/simulatorPresentation'
+} from '~/utils/analyzerPresentation'
 
 interface ConnectionTest {
   policyId: string
   traffic: ConnectionInput
   label: string
   tone: 'success' | 'warning' | 'error'
-  expected: SimulatorExpectation
+  expected: AnalyzerExpectation
   verification: string
   previous?: string
   stale?: boolean
   error?: string
 }
 
-interface FirewallSimulatorState {
+interface FirewallAnalyzerState {
   rerunSummary: ComputedRef<string>
   recent: ShallowRef<ConnectionTest[]>
   expected: Ref<ConnectionTest['expected']>
@@ -62,7 +62,7 @@ interface FirewallSimulatorState {
   result: ComputedRef<FirewallSimulationResult | null>
   groupResult: ComputedRef<GroupResult | null>
   example: ShallowRef<GroupPath | null>
-  resultTraffic: ComputedRef<SimulatorTraffic>
+  resultTraffic: ComputedRef<AnalyzerTraffic>
   groupOptions: ComputedRef<GroupOption[]>
   endpoint: (input: ConnectionInput, side: 'source' | 'destination') => string
   lastError: Ref<string | null>
@@ -78,7 +78,7 @@ interface FirewallSimulatorState {
   resultSummary: ComputedRef<string>
   applicationRequest: ComputedRef<boolean>
   resultNeedsConfiguration: ComputedRef<boolean>
-  loadSnapshot: (value: FirewallSnapshot, label: string, preset?: SimulatorTraffic) => void
+  loadSnapshot: (value: FirewallSnapshot, label: string, preset?: AnalyzerTraffic) => void
   simulate: () => void
   downloadSnapshot: () => void
 }
@@ -106,7 +106,7 @@ function resourceOptions(resources: { id: string; name: string }[]) {
   })
 }
 
-export function useFirewallSimulator(): FirewallSimulatorState {
+export function useFirewallAnalyzer(): FirewallAnalyzerState {
   const snapshot = shallowRef<FirewallSnapshot | null>(null)
   const sourceLabel = ref('')
   const sourceOpen = ref(true)
@@ -246,7 +246,7 @@ export function useFirewallSimulator(): FirewallSimulatorState {
   const warnings = computed(() =>
     [...new Set([...(plan.value?.warnings ?? []), ...(evaluation.value?.warnings ?? [])])]
       .filter((warning) => plan.value?.incompleteReasons.includes(warning) !== true)
-      .map((warning) => simulatorReason(warning, plan.value?.missingIpGroupIds ?? [])),
+      .map((warning) => analyzerReason(warning, plan.value?.missingIpGroupIds ?? [])),
   )
   const resultNotes = computed(() => {
     if (result.value?.cause === 'incomplete-policy') {
@@ -255,7 +255,7 @@ export function useFirewallSimulator(): FirewallSimulatorState {
     return []
   })
   const resultSummary = computed(() =>
-    simulatorReason(result.value?.summary ?? '', plan.value?.missingIpGroupIds ?? []),
+    analyzerReason(result.value?.summary ?? '', plan.value?.missingIpGroupIds ?? []),
   )
   const applicationRequest = computed(
     () => traffic.protocol === 'TCP' && traffic.applicationProtocol !== 'None',
@@ -266,7 +266,7 @@ export function useFirewallSimulator(): FirewallSimulatorState {
       (result.value?.cause === 'unresolved-rule' &&
         (plan.value?.missingIpGroupIds.length ?? 0) > 0),
   )
-  function loadSnapshot(value: FirewallSnapshot, label: string, preset?: SimulatorTraffic) {
+  function loadSnapshot(value: FirewallSnapshot, label: string, preset?: AnalyzerTraffic) {
     const policyIds = new Map(value.policies.map((policy) => [policy.id.toLowerCase(), policy.id]))
     const previousPolicy = policyIds.get(policyId.value.toLowerCase())
     const retain = !preset && previousPolicy !== undefined
@@ -376,7 +376,7 @@ export function useFirewallSimulator(): FirewallSimulatorState {
     decision: ConnectionResult,
   ): ConnectionTest {
     const check = verification(decision, expectation)
-    const { label, tone } = 'paths' in decision ? decision : simulatorResultPresentation(decision)
+    const { label, tone } = 'paths' in decision ? decision : analyzerResultPresentation(decision)
     return {
       policyId: id,
       traffic: { ...connection },
@@ -396,7 +396,7 @@ export function useFirewallSimulator(): FirewallSimulatorState {
     data: FirewallSnapshot,
     id: string,
     connection: ConnectionInput,
-    expectation: SimulatorExpectation,
+    expectation: AnalyzerExpectation,
     active: boolean,
   ): ConnectionTest {
     if (active) {

@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs'
 
-import type { SimulatorTraffic } from '../../shared/types/firewallSimulator'
+import type { AnalyzerTraffic } from '../../shared/types/firewallAnalyzer'
 import {
   buildFirewallProcessingPlan,
   parseFirewallSnapshot,
   simulateFirewallTraffic,
-} from '../../shared/utils/firewallSimulator'
+} from '../../shared/utils/firewallAnalyzer'
 
 const fixtureText = readFileSync(
   new URL('../fixtures/firewall/azure-policy-hierarchy.sanitized.json', import.meta.url),
@@ -14,7 +14,7 @@ const fixtureText = readFileSync(
 const snapshot = parseFirewallSnapshot(fixtureText)
 const scope =
   '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/firewall-fixture/providers/Microsoft.Network/firewallPolicies'
-const traffic: SimulatorTraffic = {
+const traffic: AnalyzerTraffic = {
   sourceIp: '10.20.0.10',
   destinationIp: '10.30.0.4',
   destinationPort: '443',

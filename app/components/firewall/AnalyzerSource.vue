@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { FirewallSnapshot, SimulatorTraffic } from '#shared/types/firewallSimulator'
+import type { FirewallSnapshot, AnalyzerTraffic } from '#shared/types/firewallAnalyzer'
 
 defineProps<{ hasConfiguration?: boolean }>()
 const emit = defineEmits<{
-  load: [snapshot: FirewallSnapshot, label: string, exampleTraffic?: SimulatorTraffic]
+  load: [snapshot: FirewallSnapshot, label: string, exampleTraffic?: AnalyzerTraffic]
 }>()
 const {
   mode,
@@ -25,7 +25,7 @@ const {
   disconnectAzure,
   connectAzure,
   loadAzure,
-} = useSimulatorSource((...args) => emit('load', ...args))
+} = useAnalyzerSource((...args) => emit('load', ...args))
 const configurationInput = useTemplateRef('configurationInput')
 async function loadText() {
   importText()
@@ -148,7 +148,7 @@ defineExpose({ focusImport })
             id="firewall-configuration"
             ref="configurationInput"
             v-model="text"
-            class="simulator-identifiers w-full min-w-0"
+            class="analyzer-identifiers w-full min-w-0"
             :rows="6"
             placeholder="Paste the JSON from Cloud Shell or an Azure REST response"
             :spellcheck="false"
@@ -208,7 +208,7 @@ defineExpose({ focusImport })
           <UInput
             id="firewall-tenant"
             v-model="tenantId"
-            class="simulator-identifiers w-full max-w-lg"
+            class="analyzer-identifiers w-full max-w-lg"
             placeholder="Tenant containing the policies"
           />
         </UFormField>
@@ -220,7 +220,7 @@ defineExpose({ focusImport })
           <UTextarea
             id="firewall-resource-ids"
             v-model="resourceIds"
-            class="simulator-identifiers w-full min-w-0"
+            class="analyzer-identifiers w-full min-w-0"
             :rows="3"
             placeholder="/subscriptions/…/resourceGroups/…/providers/Microsoft.Network/firewallPolicies/…"
             :spellcheck="false"

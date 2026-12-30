@@ -1,4 +1,4 @@
-import type { FirewallExport } from '../types/firewallSimulator'
+import type { FirewallExport } from '../types/firewallAnalyzer'
 
 type ExportResource = FirewallExport['resources'][number]
 

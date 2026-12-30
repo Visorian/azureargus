@@ -8,18 +8,18 @@ import type {
   FirewallTrafficErrors,
   ProcessingCollection,
   SimulationTraceEntry,
-  SimulatorAction,
-  SimulatorExpectation,
-  SimulatorIpGroup,
-  SimulatorPolicy,
-  SimulatorRule,
-  SimulatorRuleCollection,
-  SimulatorRuleCollectionGroup,
-  SimulatorRuleType,
-  SimulatorTraffic,
-} from '../types/firewallSimulator'
+  AnalyzerAction,
+  AnalyzerExpectation,
+  AnalyzerIpGroup,
+  AnalyzerPolicy,
+  AnalyzerRule,
+  AnalyzerRuleCollection,
+  AnalyzerRuleCollectionGroup,
+  AnalyzerRuleType,
+  AnalyzerTraffic,
+} from '../types/firewallAnalyzer'
 
-const RULE_TYPES: SimulatorRuleType[] = ['DNAT', 'Network', 'Application']
+const RULE_TYPES: AnalyzerRuleType[] = ['DNAT', 'Network', 'Application']
 const PRIORITY_MIN = 100
 const PRIORITY_MAX = 65_000
 const POLICY_TYPE = 'microsoft.network/firewallpolicies'
@@ -244,7 +244,7 @@ function collectResources(value: unknown, imported: ImportedSnapshot, owner?: st
   }
 }
 
-function parseRuleType(value: unknown): SimulatorRuleType | undefined {
+function parseRuleType(value: unknown): AnalyzerRuleType | undefined {
   switch (value) {
     case 'NatRule':
     case 'DNAT': {
@@ -307,7 +307,7 @@ export function translatedEndpoint(fields: FirewallJsonObject, name: string): st
   return `${target}:${port}`
 }
 
-function normalizeRule(value: unknown, collectionType?: SimulatorRuleType): SimulatorRule {
+function normalizeRule(value: unknown, collectionType?: AnalyzerRuleType): AnalyzerRule {
   if (!record(value)) {
     throw new Error('Each firewall rule must be an object.')
   }
@@ -406,7 +406,7 @@ function normalizeRule(value: unknown, collectionType?: SimulatorRuleType): Simu
   return { name, properties: fields, ruleType }
 }
 
-function normalizeCollection(value: unknown): SimulatorRuleCollection | undefined {
+function normalizeCollection(value: unknown): AnalyzerRuleCollection | undefined {
   if (!record(value)) {
     throw new Error('Each rule collection must be an object.')
   }
@@ -435,7 +435,7 @@ function normalizeCollection(value: unknown): SimulatorRuleCollection | undefine
     throw new Error(`Collection ${name} must contain a single supported rule type.`)
   }
   const actionValue = record(fields['action']) ? fields['action']['type'] : fields['action']
-  let action: SimulatorAction
+  let action: AnalyzerAction
   if (ruleType === 'DNAT' && (actionValue === 'Dnat' || actionValue === 'DNAT')) {
     action = 'DNAT'
   } else if (ruleType !== 'DNAT' && (actionValue === 'Allow' || actionValue === 'Deny')) {
@@ -446,11 +446,11 @@ function normalizeCollection(value: unknown): SimulatorRuleCollection | undefine
   return { action, name, priority: collectionPriority, rules, ruleType }
 }
 
-function collectionGroupId(policy: SimulatorPolicy, name: string): string {
+function collectionGroupId(policy: AnalyzerPolicy, name: string): string {
   return `${policy.id}/ruleCollectionGroups/${name}`
 }
 
-function collectionGroupIdentity(policy: SimulatorPolicy, resource: FirewallJsonObject) {
+function collectionGroupIdentity(policy: AnalyzerPolicy, resource: FirewallJsonObject) {
   const label = `Policy ${policy.name} rule collection group`
   const qualifiedName = requiredText(resource['name'] ?? resource['id'], label).replace(
     TRAILING_SLASH,
@@ -473,11 +473,11 @@ function collectionGroupIdentity(policy: SimulatorPolicy, resource: FirewallJson
 
 function normalizeGroup(
   resource: FirewallJsonObject,
-  policy: SimulatorPolicy,
-): SimulatorRuleCollectionGroup {
+  policy: AnalyzerPolicy,
+): AnalyzerRuleCollectionGroup {
   const fields = properties(resource)
   const { name } = collectionGroupIdentity(policy, resource)
-  const collections: SimulatorRuleCollection[] = []
+  const collections: AnalyzerRuleCollection[] = []
   const priorities = new Map<number, string>()
   for (const value of array(fields['ruleCollections'], `${name} ruleCollections`)) {
     const collection = normalizeCollection(value)
@@ -514,7 +514,7 @@ function policyReference(fields: FirewallJsonObject): string | undefined {
   return id
 }
 
-function selectedPolicyId(policies: SimulatorPolicy[], id?: string): string | undefined {
+function selectedPolicyId(policies: AnalyzerPolicy[], id?: string): string | undefined {
   if (id === undefined) {
     return undefined
   }
@@ -525,7 +525,7 @@ function selectedPolicyId(policies: SimulatorPolicy[], id?: string): string | un
   return policy.id
 }
 
-function findPolicy(policies: SimulatorPolicy[], id: string): SimulatorPolicy | undefined {
+function findPolicy(policies: AnalyzerPolicy[], id: string): AnalyzerPolicy | undefined {
   const exact = policies.find((policy) => key(policy.id) === key(id))
   if (exact || id.includes('/')) {
     return exact
@@ -540,8 +540,8 @@ export function normalizeFirewallSnapshot(value: unknown): FirewallSnapshot {
   const imported: ImportedSnapshot = { resources: [] }
   collectResources(value, imported)
   const { resources } = imported
-  const policies: SimulatorPolicy[] = []
-  const ipGroups: SimulatorIpGroup[] = []
+  const policies: AnalyzerPolicy[] = []
+  const ipGroups: AnalyzerIpGroup[] = []
   const diagnostics: string[] = []
   const policyIds = new Set<string>()
   for (const { resource } of resources) {
@@ -676,7 +676,7 @@ export function parseFirewallDocuments(input: string): unknown[] {
       }
       if (char !== '{' && char !== '[') {
         throw new Error(
-          'Expected JSON objects or arrays. Paste Azure CLI JSON output, an ARM resource export, or a simulator snapshot.',
+          'Expected JSON objects or arrays. Paste Azure CLI JSON output, an ARM resource export, or an analyzer snapshot.',
         )
       }
       start = index
@@ -723,7 +723,7 @@ export function buildFirewallProcessingPlan(
 ): FirewallProcessingPlan {
   const warnings: string[] = []
   const incompleteReasons: string[] = []
-  const policyChain: SimulatorPolicy[] = []
+  const policyChain: AnalyzerPolicy[] = []
   const visited = new Set<string>()
   function incomplete(reason: string): void {
     incompleteReasons.push(reason)
@@ -914,7 +914,7 @@ export function globalServiceTag(target: string): string {
 }
 
 // Target names identify the same predicate within a snapshot, even without the live membership list.
-export function namedRuleTargets(rule: SimulatorRule): string[] {
+export function namedRuleTargets(rule: AnalyzerRule): string[] {
   const values = (field: string) => strings(rule.properties[field], field)
   const addresses = values('destinationAddresses')
   if (values('destinationIpGroups').length > 0 || values('destinationGeoLocations').length > 0) {
@@ -953,9 +953,9 @@ interface AddressField {
 }
 
 function addressField(
-  rule: SimulatorRule,
+  rule: AnalyzerRule,
   field: AddressSide,
-  ipGroups: SimulatorIpGroup[],
+  ipGroups: AnalyzerIpGroup[],
   parse: typeof addressRange = addressRange,
 ): MatchResult | AddressField {
   const patterns = strings(rule.properties[`${field}Addresses`], field)
@@ -1118,7 +1118,7 @@ function conjunction(
 
 type RuleMatcher = (source: MatchResult, destination: MatchResult) => MatchResult
 
-function networkMatcher(rule: SimulatorRule, traffic: SimulatorTraffic): RuleMatcher {
+function networkMatcher(rule: AnalyzerRule, traffic: AnalyzerTraffic): RuleMatcher {
   const fields = rule.properties
   const protocols = new Set(
     strings(fields['ipProtocols'] ?? fields['protocols'], 'ipProtocols').map((protocol) =>
@@ -1167,7 +1167,7 @@ function networkMatcher(rule: SimulatorRule, traffic: SimulatorTraffic): RuleMat
   }
 }
 
-function applicationMatcher(rule: SimulatorRule, traffic: SimulatorTraffic): RuleMatcher {
+function applicationMatcher(rule: AnalyzerRule, traffic: AnalyzerTraffic): RuleMatcher {
   if (traffic.direction === 'inbound') {
     return () => ({
       reason: 'Application rules are not applied to inbound connections.',
@@ -1285,7 +1285,7 @@ function settingsWarnings(plan: FirewallProcessingPlan): string[] {
   return warnings
 }
 
-export function validateFirewallTraffic(traffic: SimulatorTraffic): FirewallTrafficErrors {
+export function validateFirewallTraffic(traffic: AnalyzerTraffic): FirewallTrafficErrors {
   const errors: FirewallTrafficErrors = {}
   if (ipv4(traffic.sourceIp) === undefined) {
     errors.sourceIp =
@@ -1309,7 +1309,7 @@ export function validateFirewallTraffic(traffic: SimulatorTraffic): FirewallTraf
 
 export function verifyFirewallOutcome(
   verdict: FirewallSimulationResult['verdict'],
-  expected: SimulatorExpectation,
+  expected: AnalyzerExpectation,
   cause?: FirewallSimulationResult['cause'],
 ): '' | 'Unverified' | 'Conditional' | 'Pass' | 'Fail' {
   if (expected === 'Any') {
@@ -1323,7 +1323,7 @@ export function verifyFirewallOutcome(
 
 const unrestricted: MatchResult = { status: 'match', reason: 'No address restriction.' }
 
-function matchRule(rule: SimulatorRule, traffic: SimulatorTraffic, groups: SimulatorIpGroup[]) {
+function matchRule(rule: AnalyzerRule, traffic: AnalyzerTraffic, groups: AnalyzerIpGroup[]) {
   const source = addressMatch(addressField(rule, 'source', groups), 'source', traffic.sourceIp)
   if (rule.ruleType === 'Application') {
     return applicationMatcher(rule, traffic)(source, unrestricted)
@@ -1342,14 +1342,14 @@ function canMatch(result: MatchResult) {
 
 interface PreparedTraffic {
   scopes: Record<AddressSide, AddressField[]>
-  evaluate: (pair: Pick<SimulatorTraffic, 'sourceIp' | 'destinationIp'>) => FirewallSimulationResult
+  evaluate: (pair: Pick<AnalyzerTraffic, 'sourceIp' | 'destinationIp'>) => FirewallSimulationResult
 }
 
 // The protocol, port and host stay fixed for all address pairs in a group test.
 export function prepareFirewallTraffic(
   snapshot: FirewallSnapshot,
   plan: FirewallProcessingPlan,
-  traffic: SimulatorTraffic,
+  traffic: AnalyzerTraffic,
   intersect: (field: AddressSide, ranges: FirewallRange[]) => FirewallRange[],
 ): PreparedTraffic {
   const scopes: PreparedTraffic['scopes'] = { source: [], destination: [] }
@@ -1360,7 +1360,7 @@ export function prepareFirewallTraffic(
     }
     return parsed.get(pattern)
   }
-  function selectedScope(rule: SimulatorRule, field: AddressSide): AddressField | MatchResult {
+  function selectedScope(rule: AnalyzerRule, field: AddressSide): AddressField | MatchResult {
     const scope = addressField(rule, field, snapshot.ipGroups, parse)
     if ('status' in scope) {
       return scope
@@ -1386,7 +1386,7 @@ export function prepareFirewallTraffic(
       return result
     }
   }
-  const matchers = new Map<SimulatorRule, (pair: SimulatorTraffic) => MatchResult | undefined>()
+  const matchers = new Map<AnalyzerRule, (pair: AnalyzerTraffic) => MatchResult | undefined>()
   for (const collection of plan.collections) {
     for (const rule of collection.rules) {
       const application = rule.ruleType === 'Application'
@@ -1432,9 +1432,9 @@ function onlyUnknownTarget(checks: MatchResult['checks']) {
 export function laterMatch(
   collections: ProcessingCollection[],
   evaluation: FirewallSimulationResult,
-  traffic: SimulatorTraffic,
-  groups: SimulatorIpGroup[],
-  expected: SimulatorExpectation,
+  traffic: AnalyzerTraffic,
+  groups: AnalyzerIpGroup[],
+  expected: AnalyzerExpectation,
 ): FirewallSimulationResult['laterMatch'] {
   const last = evaluation.trace.at(-1)
   if (evaluation.verdict === 'Indeterminate' || last?.status !== 'match') {
@@ -1475,7 +1475,7 @@ export function laterMatch(
 }
 
 function remainingMatch(
-  rule: SimulatorRule,
+  rule: AnalyzerRule,
   result: MatchResult,
   missedTargets: Set<string>,
 ): MatchResult {
@@ -1515,7 +1515,7 @@ function remainingMatch(
 export function simulateFirewallTraffic(
   snapshot: FirewallSnapshot,
   plan: FirewallProcessingPlan,
-  traffic: SimulatorTraffic,
+  traffic: AnalyzerTraffic,
 ): FirewallSimulationResult {
   return evaluateFirewallTraffic(plan, traffic, (rule) =>
     matchRule(rule, traffic, snapshot.ipGroups),
@@ -1524,8 +1524,8 @@ export function simulateFirewallTraffic(
 
 function evaluateFirewallTraffic(
   plan: FirewallProcessingPlan,
-  traffic: SimulatorTraffic,
-  match: (rule: SimulatorRule) => MatchResult | undefined,
+  traffic: AnalyzerTraffic,
+  match: (rule: AnalyzerRule) => MatchResult | undefined,
 ): FirewallSimulationResult {
   const errors = validateFirewallTraffic(traffic)
   const error =
@@ -1535,7 +1535,7 @@ function evaluateFirewallTraffic(
   }
   const trace: SimulationTraceEntry[] = []
   const warnings = settingsWarnings(plan)
-  const possible: { verdict: SimulatorAction; translation?: string }[] = []
+  const possible: { verdict: AnalyzerAction; translation?: string }[] = []
   const missedTargets = new Set<string>()
   let firstUnresolvedReason: string | undefined
   for (const collection of plan.collections) {

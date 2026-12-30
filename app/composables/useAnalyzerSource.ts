@@ -1,20 +1,20 @@
 import type { ComputedRef, Ref } from 'vue'
 
-import type { FirewallSnapshot, SimulatorTraffic } from '#shared/types/firewallSimulator'
+import type { FirewallSnapshot, AnalyzerTraffic } from '#shared/types/firewallAnalyzer'
 import { readAzureFirewallExport } from '#shared/utils/azureFirewallReader'
 import {
   normalizeFirewallSnapshot,
   parseFirewallDocuments,
   parseFirewallSnapshot,
-} from '#shared/utils/firewallSimulator'
+} from '#shared/utils/firewallAnalyzer'
 import {
-  FIREWALL_SIMULATOR_EXAMPLE,
-  FIREWALL_SIMULATOR_EXAMPLE_TRAFFIC,
-} from '~/utils/firewallSimulatorExample'
+  FIREWALL_ANALYZER_EXAMPLE,
+  FIREWALL_ANALYZER_EXAMPLE_TRAFFIC,
+} from '~/utils/firewallAnalyzerExample'
 
 const RESOURCE_ID_LINES = /\r?\n/u
 
-interface SimulatorSourceState {
+interface AnalyzerSourceState {
   mode: Ref<'import' | 'azure'>
   text: Ref<string>
   resourceIds: Ref<string>
@@ -36,9 +36,9 @@ interface SimulatorSourceState {
   loadAzure: () => Promise<void>
 }
 
-export function useSimulatorSource(
-  onLoad: (snapshot: FirewallSnapshot, label: string, exampleTraffic?: SimulatorTraffic) => void,
-): SimulatorSourceState {
+export function useAnalyzerSource(
+  onLoad: (snapshot: FirewallSnapshot, label: string, exampleTraffic?: AnalyzerTraffic) => void,
+): AnalyzerSourceState {
   const mode = ref<'import' | 'azure'>('import')
   const text = ref('')
   const resourceIds = ref('')
@@ -158,9 +158,9 @@ export function useSimulatorSource(
     errorSource.value = null
     text.value = ''
     onLoad(
-      normalizeFirewallSnapshot(FIREWALL_SIMULATOR_EXAMPLE),
+      normalizeFirewallSnapshot(FIREWALL_ANALYZER_EXAMPLE),
       'Example configuration',
-      FIREWALL_SIMULATOR_EXAMPLE_TRAFFIC,
+      FIREWALL_ANALYZER_EXAMPLE_TRAFFIC,
     )
   }
 

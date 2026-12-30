@@ -1,4 +1,4 @@
-import type { ProcessingCollection, SimulatorRule } from '#shared/types/firewallSimulator'
+import type { ProcessingCollection, AnalyzerRule } from '#shared/types/firewallAnalyzer'
 import {
   addressRange,
   portRange,
@@ -6,10 +6,10 @@ import {
   globalServiceTag,
   namedRuleTargets,
   SERVICE_TAG_NAME,
-} from '#shared/utils/firewallSimulator'
-import type { FirewallRange } from '#shared/utils/firewallSimulator'
+} from '#shared/utils/firewallAnalyzer'
+import type { FirewallRange } from '#shared/utils/firewallAnalyzer'
 
-import { resourceName } from './simulatorPresentation'
+import { resourceName } from './analyzerPresentation'
 
 export interface RulePointer {
   collectionId: string
@@ -28,7 +28,7 @@ export interface CoverageLimit {
   reason: string
 }
 
-export function strings(rule: SimulatorRule, key: string): string[] {
+export function strings(rule: AnalyzerRule, key: string): string[] {
   const values = rule.properties[key]
   return Array.isArray(values)
     ? values.filter((value): value is string => typeof value === 'string')
@@ -79,7 +79,7 @@ const dynamicTargets = {
 }
 
 export function readScope(
-  rule: SimulatorRule,
+  rule: AnalyzerRule,
   sourceValues: string[],
   destinationValues: string[],
 ): { scope: Scope; inputError?: string; targetError?: string; dynamicDestination?: string } {
@@ -262,7 +262,7 @@ const managementServices = [
   { name: 'RDP', port: 3389 },
 ]
 
-function destinationSummary(rule: SimulatorRule, dynamicDestination?: string) {
+function destinationSummary(rule: AnalyzerRule, dynamicDestination?: string) {
   const targets = [
     ...strings(rule, 'destinationAddresses'),
     ...strings(rule, 'destinationFqdns'),
@@ -277,7 +277,7 @@ function destinationSummary(rule: SimulatorRule, dynamicDestination?: string) {
 
 function broadAccess(
   scope: Scope,
-  rule: SimulatorRule,
+  rule: AnalyzerRule,
   issues: RuleFinding[],
   dynamicDestination?: string,
 ) {

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { FIREWALL_SIMULATOR_EXAMPLE } from '../../app/utils/firewallSimulatorExample'
-import type { FirewallJsonObject } from '../../shared/types/firewallSimulator'
+import { FIREWALL_ANALYZER_EXAMPLE } from '../../app/utils/firewallAnalyzerExample'
+import type { FirewallJsonObject } from '../../shared/types/firewallAnalyzer'
 import { mockTemporaryAzure } from './support/temporaryAzure'
 
 const COPY_COMMAND_PATTERN = /^Copy command/u
@@ -70,9 +70,9 @@ test('traces the selected child policy and clears stale decisions when the conne
   page,
 }) => {
   await page.goto('/logs')
-  const simulatorLink = page.getByRole('link', { name: 'Rule simulator', exact: true })
-  await simulatorLink.click()
-  await expect(simulatorLink).toHaveAttribute('aria-current', 'page')
+  const analyzerLink = page.getByRole('link', { name: 'Rule analyzer', exact: true })
+  await analyzerLink.click()
+  await expect(analyzerLink).toHaveAttribute('aria-current', 'page')
   await page.getByRole('button', { name: 'Use example' }).click()
   await expect(page.getByLabel('Effective processing order')).toBeVisible()
   await page.getByLabel('Source IPv4 address', { exact: true }).fill('10.20.0.17')
@@ -152,7 +152,7 @@ test('traces the selected child policy and clears stale decisions when the conne
     'aria-current',
     'page',
   )
-  await expect(page.getByRole('heading', { name: 'Rule simulator', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Rule analyzer', exact: true })).toHaveCount(0)
   await page.goForward()
   await expect(page.getByLabel('Source IPv4 address', { exact: true })).toHaveValue('10.20.0.17')
   await expect(page.getByLabel('Destination IPv4 address', { exact: true })).toHaveValue(
@@ -173,15 +173,15 @@ test('traces the selected child policy and clears stale decisions when the conne
   await expect(
     page.getByRole('button', { name: 'Import another configuration', exact: true }),
   ).toBeFocused()
-  const workspace = page.locator('.firewall-simulator')
+  const workspace = page.locator('.firewall-analyzer')
   const savedScrollTop = await workspace.evaluate((element) => {
     element.scrollTop = 300
     return element.scrollTop
   })
   expect(savedScrollTop).toBeGreaterThan(0)
   await page.getByRole('link', { name: 'Logs & DNS', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Rule simulator', exact: true })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Rule simulator', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Rule analyzer', exact: true })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Rule analyzer', exact: true }).click()
   await expect
     .poll(async () => await workspace.evaluate((element) => element.scrollTop))
     .toBe(savedScrollTop)
@@ -209,7 +209,7 @@ test('traces the selected child policy and clears stale decisions when the conne
   await expect(page.getByRole('button', { name: 'Simulate connection' })).toBeVisible()
   expect(
     await page
-      .locator('.firewall-simulator')
+      .locator('.firewall-analyzer')
       .evaluate((element) => element.scrollWidth <= element.clientWidth),
   ).toBe(true)
   const dimensions = await page.evaluate(() => ({
@@ -243,13 +243,13 @@ test('traces the selected child policy and clears stale decisions when the conne
 test('retains the policy after invalid JSON and restores the selected policy from a download', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example', exact: true }).click()
   await page.getByRole('button', { name: 'Import another configuration', exact: true }).click()
   await expect(page.getByLabel('Configuration text', { exact: true })).toHaveValue('')
   await page
     .getByLabel('Configuration text', { exact: true })
-    .fill(JSON.stringify(FIREWALL_SIMULATOR_EXAMPLE))
+    .fill(JSON.stringify(FIREWALL_ANALYZER_EXAMPLE))
   await page.getByRole('button', { name: 'Load configuration', exact: true }).click()
   await expect(page.getByLabel('Effective processing order')).toBeVisible()
   await expectRetainedConnection(page)
@@ -298,7 +298,7 @@ test('retains the policy after invalid JSON and restores the selected policy fro
 test('identifies the failed file in a batch and keeps the previous configuration active', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   const upload = page.getByLabel('Upload JSON files', { exact: true })
   const broken = {
     name: 'broken-policy.json',
@@ -314,7 +314,7 @@ test('identifies the failed file in a batch and keeps the previous configuration
   const valid = {
     name: 'good.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(FIREWALL_SIMULATOR_EXAMPLE)),
+    buffer: Buffer.from(JSON.stringify(FIREWALL_ANALYZER_EXAMPLE)),
   }
   await upload.setInputFiles([valid, broken])
   await expect(error).toContainText('broken-policy.json')
@@ -330,11 +330,11 @@ test('identifies the failed file in a batch and keeps the previous configuration
 test('requires a choice for multiple policies and distinguishes duplicate policy names', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   const policy = page.getByLabel('Evaluate policy', { exact: true })
   const simulate = page.getByRole('button', { name: 'Simulate connection', exact: true })
   await page.getByLabel('Upload JSON files', { exact: true }).setInputFiles(
-    FIREWALL_SIMULATOR_EXAMPLE.resources.map((resource, index) => ({
+    FIREWALL_ANALYZER_EXAMPLE.resources.map((resource, index) => ({
       name: `resource-${index}.json`,
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(resource)),
@@ -353,7 +353,7 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
   await expect(page.getByRole('status')).toContainText('private-https / allow-private-service')
 
   await page.getByRole('button', { name: 'Import another configuration', exact: true }).click()
-  const original = JSON.stringify({ resources: FIREWALL_SIMULATOR_EXAMPLE.resources })
+  const original = JSON.stringify({ resources: FIREWALL_ANALYZER_EXAMPLE.resources })
   const longGroup = 'rg-platform-connectivity-westeurope-production-shared-network-0001'
   const anotherGroup = original.replaceAll(
     '/resourceGroups/example/',
@@ -411,11 +411,11 @@ test('requires a choice for multiple policies and distinguishes duplicate policy
 })
 
 test('explains incomplete imports and lets users review the configuration', async ({ page }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(
     JSON.stringify({
-      ...FIREWALL_SIMULATOR_EXAMPLE,
-      resources: FIREWALL_SIMULATOR_EXAMPLE.resources.filter(
+      ...FIREWALL_ANALYZER_EXAMPLE,
+      resources: FIREWALL_ANALYZER_EXAMPLE.resources.filter(
         (resource) => resource['type'] !== 'Microsoft.Network/ipGroups',
       ),
     }),
@@ -438,13 +438,13 @@ test('explains incomplete imports and lets users review the configuration', asyn
     'Unresolved',
   )
   await page.setViewportSize({ width: 390, height: 844 })
-  const scroller = await page.locator('.firewall-simulator').evaluate((element) => ({
+  const scroller = await page.locator('.firewall-analyzer').evaluate((element) => ({
     contentWidth: element.scrollWidth,
     visibleWidth: element.clientWidth,
   }))
   expect(
     scroller.contentWidth,
-    'Expanded missing-group details must fit the simulator',
+    'Expanded missing-group details must fit the analyzer',
   ).toBeLessThanOrEqual(scroller.visibleWidth)
   await unresolvedResult.getByRole('button', { name: 'Review configuration' }).click()
   await expect(page.getByRole('button', { name: 'Upload JSON files', exact: true })).toBeFocused()
@@ -477,7 +477,7 @@ test('loads a live policy chain through Azure sign-in and resolves IP groups in 
 }) => {
   await mockTemporaryAzure(page)
   const resources = new Map(
-    FIREWALL_SIMULATOR_EXAMPLE.resources.map((resource) => [
+    FIREWALL_ANALYZER_EXAMPLE.resources.map((resource) => [
       resourceId(resource).toLowerCase(),
       resource,
     ]),
@@ -509,7 +509,7 @@ test('loads a live policy chain through Azure sign-in and resolves IP groups in 
     expect(resource).toBeDefined()
     await route.fulfill({ headers, json: resource })
   })
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('radio', { name: 'Live Azure', exact: true }).check()
   await page.getByRole('button', { name: 'Connect to Azure', exact: true }).click()
   await expect(page.getByText('temporary@example.com', { exact: true })).toBeVisible()
@@ -543,7 +543,7 @@ test('cancelling an Azure read restores focus to the read action', async ({ page
     await pendingRead.promise
     await route.abort()
   })
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('radio', { name: 'Live Azure', exact: true }).check()
   await page.getByRole('button', { name: 'Connect to Azure', exact: true }).click()
   await expect(page.getByText('temporary@example.com', { exact: true })).toBeVisible()
@@ -574,15 +574,15 @@ test('inspects large IP groups without moving the rule or repeating address list
   page,
 }) => {
   const addresses = Array.from({ length: 24 }, (_, i) => `10.20.0.${i + 1}`)
-  const resources = FIREWALL_SIMULATOR_EXAMPLE.resources.map((resource) =>
+  const resources = FIREWALL_ANALYZER_EXAMPLE.resources.map((resource) =>
     resource['name'] === 'workload-clients'
       ? { ...resource, properties: { ipAddresses: addresses } }
       : resource,
   )
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page
     .getByLabel('Configuration text', { exact: true })
-    .fill(JSON.stringify({ ...FIREWALL_SIMULATOR_EXAMPLE, resources }))
+    .fill(JSON.stringify({ ...FIREWALL_ANALYZER_EXAMPLE, resources }))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   const list = page.getByLabel('Effective processing order')
   const search = list.getByLabel('Find a collection or rule')
@@ -636,7 +636,7 @@ test('inspects large IP groups without moving the rule or repeating address list
 })
 
 test('opens an IP group from a compact row without expanding the rule', async ({ page }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   await page.getByLabel('Find a collection or rule').fill('private-https')
   const rule = page.getByRole('listitem', { name: 'allow-private-service' })
@@ -658,7 +658,7 @@ test('opens an IP group from a compact row without expanding the rule', async ({
 test('simulates IP groups on either side, traces an example and restores the group test', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   const run = page.getByRole('button', { name: 'Simulate connection' })
   const result = page.getByRole('region', { name: 'IP group results' })
@@ -732,7 +732,7 @@ function groupPolicies(count: number) {
 }
 
 async function testGroupPair(page: Page) {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(groupPolicies(7))
   await page.getByRole('button', { name: 'Load configuration', exact: true }).click()
   async function selectGroup(side: string) {
@@ -797,7 +797,7 @@ test('clears stale comparisons when the expectation changes after an oversized g
 })
 
 test('finds and highlights the IP group entry containing a host address', async ({ page }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   await page.getByRole('button', { name: 'IP groups' }).click()
   const directory = page.getByRole('dialog', { name: 'IP groups' })
@@ -815,7 +815,7 @@ test('finds and highlights the IP group entry containing a host address', async 
 test('finds a rule through a range in an IP group and restores a previous connection', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   const search = page.getByLabel('Find a collection or rule', { exact: true })
   await search.fill('10.30.1.9')
@@ -846,7 +846,7 @@ test('compares sibling policies and follows a near miss directly to its rule on 
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 720 })
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   const run = page.getByRole('button', { name: 'Simulate connection' })
   await run.click()
@@ -929,7 +929,7 @@ test('shows known access and the overlap limitation together for unresolved dest
       },
     ],
   }
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(config))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   const checks = page.getByRole('region', { name: 'Configuration checks' })
@@ -1014,7 +1014,7 @@ test('links a deny hidden by a wildcard without claiming the service tag matched
       },
     ],
   }
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(config))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   const checks = page.getByRole('region', { name: 'Configuration checks' })
@@ -1079,7 +1079,7 @@ test('shows an unrestricted translated management port in the checks, verdict an
       },
     ],
   }
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(config))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   const checks = page.getByRole('region', { name: 'Configuration checks' })
@@ -1102,7 +1102,7 @@ test('shows an unrestricted translated management port in the checks, verdict an
 test('accepts inbound translation as allowed and normalizes a pasted URL before testing', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   await page.getByLabel('Source IPv4 address').fill('198.51.100.2')
   const destination = page.getByLabel('Destination IPv4 address')
@@ -1173,7 +1173,7 @@ test('excludes impossible repeated tag outcomes and links the shadowed rule to t
       },
     ],
   }
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(config))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   await fillImportedConnection(page)
@@ -1208,7 +1208,7 @@ function namedPolicy(name: string, ruleCollections: unknown[]) {
 }
 
 async function selectPartlyCoveredDeny(page: Page, policy: ReturnType<typeof namedPolicy>) {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify([policy]))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   const checks = page.getByRole('region', { name: 'Configuration checks' })
@@ -1640,7 +1640,7 @@ test('proves a regional deny unreachable across inherited source ranges and expl
       ],
     },
   ])
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page
     .getByLabel('Configuration text', { exact: true })
     .fill(JSON.stringify([root, { ...child, basePolicy: { id: root.id } }]))
@@ -1707,7 +1707,7 @@ for (const broad of [false, true]) {
         rules: [{ ...service, name: 'no-api' }],
       },
     ])
-    await page.goto('/firewall-simulator')
+    await page.goto('/firewall-analyzer')
     await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(config))
     await page.getByRole('button', { name: 'Load configuration' }).click()
     await fillImportedConnection(page)
@@ -1798,7 +1798,7 @@ test('shows alternative outcomes and separates a known verdict from an uncertain
       },
     ],
   }
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(config))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   await fillImportedConnection(page)
@@ -1880,7 +1880,7 @@ test('keeps possible outcomes prominent when only deny rules are near misses', a
       },
     ],
   }
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(config))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   await fillImportedConnection(page)
@@ -1929,7 +1929,7 @@ test('shows a hostname near miss even when an earlier tag is unresolved', async 
       },
     ],
   }
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(config))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   await fillImportedConnection(page)
@@ -2008,7 +2008,7 @@ test('explains an ineffective deny and lets users browse findings by type', asyn
       },
     ],
   }
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(config))
   await page.getByRole('button', { name: 'Load configuration', exact: true }).click()
   const checks = page.getByRole('region', { name: 'Configuration checks' })
@@ -2057,7 +2057,7 @@ test('explains an ineffective deny and lets users browse findings by type', asyn
 test('reruns expected outcomes after importing the same policy with changed rules', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   await page.getByLabel('Expected outcome').click()
   await page.getByRole('option', { name: 'Allow', exact: true }).click()
@@ -2067,7 +2067,7 @@ test('reruns expected outcomes after importing the same policy with changed rule
   await expect(destination).toHaveValue('10.30.0.4')
   await expect(page.getByRole('status')).toContainText('Pass · expected Allow')
   await page.getByRole('button', { name: 'Import another configuration' }).click()
-  const changed = JSON.stringify(FIREWALL_SIMULATOR_EXAMPLE).replaceAll(
+  const changed = JSON.stringify(FIREWALL_ANALYZER_EXAMPLE).replaceAll(
     '"type":"Allow"',
     '"type":"Deny"',
   )
@@ -2087,7 +2087,7 @@ test('reruns expected outcomes after importing the same policy with changed rule
 })
 
 test('clears the batch summary after a new individual simulation', async ({ page }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   const run = page.getByRole('button', { name: 'Simulate connection' })
   await run.click()
@@ -2103,7 +2103,7 @@ test('clears the batch summary after a new individual simulation', async ({ page
 test('distinguishes a platform exception from missing data and shows unchecked rules', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   await page.getByLabel('Destination IPv4 address').fill('203.0.113.8')
   await page.getByRole('button', { name: 'Test HTTPS with a host' }).click()
@@ -2119,7 +2119,7 @@ test('distinguishes a platform exception from missing data and shows unchecked r
   await page
     .getByLabel('Configuration text', { exact: true })
     .fill(
-      JSON.stringify(FIREWALL_SIMULATOR_EXAMPLE).replace(
+      JSON.stringify(FIREWALL_ANALYZER_EXAMPLE).replace(
         '"targetFqdns":["*.example.com"]',
         '"fqdnTags":["ExampleTag"]',
       ),
@@ -2135,7 +2135,7 @@ test('distinguishes a platform exception from missing data and shows unchecked r
 test('collapses policy groups independently by stage and preserves open collections', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   const list = page.getByLabel('Effective processing order')
   const network = list.getByLabel('Network collections', { exact: true })
@@ -2173,7 +2173,7 @@ test('collapses policy groups independently by stage and preserves open collecti
 
 test('reveals a group when following a decision or a finding on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 })
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByRole('button', { name: 'Use example' }).click()
   const list = page.getByLabel('Effective processing order')
   const network = list.getByLabel('Network collections', { exact: true })
@@ -2214,7 +2214,7 @@ test('keeps broad searches compact and reveals a specific match deep in a policy
       destinationPorts: ['440-450'],
     })),
   }))
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(
     JSON.stringify({
       id: `${policyScope}/web`,
@@ -2254,7 +2254,7 @@ test('keeps warnings identifiable in grouped findings and compact rule rows', as
   const policy = namedPolicy('example', [
     { name: 'public', priority: 100, action: { type: 'Allow' }, rules },
   ])
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
   await page.getByLabel('Configuration text', { exact: true }).fill(JSON.stringify(policy))
   await page.getByRole('button', { name: 'Load configuration' }).click()
   await fillImportedConnection(page)
@@ -2285,15 +2285,15 @@ test('keeps warnings identifiable in grouped findings and compact rule rows', as
 test('flags empty IP groups before running a test and links to the affected rules', async ({
   page,
 }) => {
-  await page.goto('/firewall-simulator')
-  const resources = FIREWALL_SIMULATOR_EXAMPLE.resources.map((resource) =>
+  await page.goto('/firewall-analyzer')
+  const resources = FIREWALL_ANALYZER_EXAMPLE.resources.map((resource) =>
     resource['name'] === 'private-services'
       ? { ...resource, properties: { ipAddresses: [] } }
       : resource,
   )
   await page
     .getByLabel('Configuration text', { exact: true })
-    .fill(JSON.stringify({ ...FIREWALL_SIMULATOR_EXAMPLE, resources }))
+    .fill(JSON.stringify({ ...FIREWALL_ANALYZER_EXAMPLE, resources }))
   await page.getByRole('button', { name: 'Load configuration', exact: true }).click()
   await page.getByRole('button', { name: 'Use destination IP group' }).click()
   const empty = page.getByRole('option', { name: 'private-services' })
@@ -2330,7 +2330,7 @@ test('configures and copies readable Cloud Shell commands from an accessible mod
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/logs')
-  await page.getByRole('link', { name: 'Rule simulator', exact: true }).click()
+  await page.getByRole('link', { name: 'Rule analyzer', exact: true }).click()
   const trigger = page.getByRole('button', { name: 'Get export command', exact: true })
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: 'Export Azure Firewall configuration' })
@@ -2487,9 +2487,161 @@ test('configures and copies readable Cloud Shell commands from an accessible mod
   )
   await expect(dialog).not.toBeVisible()
   await page.goForward()
-  await expect(page.getByRole('heading', { name: 'Rule simulator', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Rule analyzer', exact: true })).toBeVisible()
   await expect(dialog).not.toBeVisible()
   await trigger.click()
   await expect(policy).toHaveValue('*')
   await page.keyboard.press('Escape')
+})
+
+function comparisonFile(name: string, json: string) {
+  return { name, mimeType: 'application/json', buffer: Buffer.from(json) }
+}
+
+test('compares independent JSON snapshots in Rules without replacing the active connection', async ({
+  page,
+}) => {
+  await page.goto('/firewall-analyzer')
+  await page.getByRole('button', { name: 'Use example' }).click()
+  await page.getByRole('button', { name: 'Simulate connection' }).click()
+  const original = JSON.stringify(FIREWALL_ANALYZER_EXAMPLE)
+  const updated = original
+    .replace('"translatedPort":"8443"', '"translatedPort":"9443"')
+    .replace('"deny-ssh"', '"block-shell"')
+  const launch = page.getByRole('button', { name: 'Compare configurations' })
+  await launch.click()
+  const dialog = page.getByRole('dialog', { name: 'Compare configurations' })
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    dialog.getByRole('button', { name: 'Choose file' }).click(),
+  ])
+  await picker.setFiles(comparisonFile('updated.json', updated))
+  await expect(dialog.getByText('updated.json')).toBeVisible()
+  await expect(dialog.getByRole('table')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  const table = page.getByRole('region', { name: 'Configuration comparison' })
+  await expect(table.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible()
+  await expect(table.getByRole('listitem', { name: 'block-shell' })).toHaveAttribute(
+    'data-change',
+    'Added',
+  )
+  await expect(table.getByRole('listitem', { name: 'deny-ssh' })).toHaveAttribute(
+    'data-change',
+    'Removed',
+  )
+  await expect(table.getByText('deny-private-https', { exact: true })).toBeVisible()
+  await table.getByRole('button', { name: 'Removed 1' }).click()
+  await expect(table.getByText('deny-ssh', { exact: true })).toBeVisible()
+  await expect(table.getByText('block-shell', { exact: true })).toHaveCount(0)
+  const edit = page.getByRole('button', { name: 'Edit comparison' })
+  await edit.click()
+  await dialog.getByRole('button', { name: 'Swap left and right' }).click()
+  await dialog.getByRole('button', { name: 'Apply changes' }).click()
+  await expect(table.getByRole('listitem', { name: 'block-shell' })).toHaveAttribute(
+    'data-change',
+    'Removed',
+  )
+  await table.getByRole('textbox', { name: 'Find a collection or rule' }).fill('9443')
+  await table.getByRole('button', { name: 'https-inbound' }).click()
+  await expect(table.getByRole('cell')).toContainText(['−9443', '+8443'])
+  await page.setViewportSize({ width: 320, height: 740 })
+  expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await edit.click()
+  await dialog.getByLabel('Right JSON file').setInputFiles(comparisonFile('bad.json', '{'))
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Apply changes' })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Swap left and right' }).click()
+  await expect(
+    dialog.getByRole('region', { name: 'Left configuration' }).getByRole('alert'),
+  ).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Apply changes' })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(table.getByRole('cell')).toContainText(['−9443', '+8443'])
+  await edit.click()
+  await dialog.getByRole('button', { name: 'Discard right configuration' }).click()
+  await expect(dialog.getByRole('button', { name: 'Apply changes' })).toBeDisabled()
+  await dialog
+    .getByLabel('Right JSON file')
+    .setInputFiles(
+      comparisonFile(
+        'more-clients.json',
+        updated
+          .replace('"10.20.0.0/24"', '"10.20.0.0/24","192.0.2.99"')
+          .replaceAll('"destinationPorts":["443"]', '"destinationPorts":["8443"]'),
+      ),
+    )
+  await dialog.getByRole('button', { name: 'Apply changes' }).click()
+  const affected = table.getByRole('listitem', { name: 'allow-private-service' })
+  await expect(affected).toContainText('Destination ports')
+  await expect(affected).toContainText('IP group changed')
+  await table
+    .getByRole('region', { name: 'Configuration changes' })
+    .getByText('workload-clients', { exact: true })
+    .click()
+  await expect(table.getByText('None removed')).toBeVisible()
+  await expect(table.getByText('192.0.2.99', { exact: true })).toBeVisible()
+  await table.getByText('1 unchanged').click()
+  await expect(table.getByText('10.20.0.0/24', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Exit comparison' }).click()
+  await expectRetainedConnection(page)
+  await expect(page.getByRole('status')).toContainText('allow-private-service')
+})
+
+test('separates changed resources from direct rule edits and reveals affected rules', async ({
+  page,
+}) => {
+  await page.goto('/firewall-analyzer')
+  await page.getByRole('button', { name: 'Use example' }).click()
+  await page.getByRole('button', { name: 'Compare configurations' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Compare configurations' })
+  const json = JSON.stringify(FIREWALL_ANALYZER_EXAMPLE)
+    .replace('"10.20.0.0/24"', '"0.0.0.0/0"')
+    .replace('"name":"publish-service","priority":600', '"name":"publish-service","priority":601')
+  await dialog.getByLabel('Right JSON file').setInputFiles(comparisonFile('updated.json', json))
+  await dialog.getByRole('button', { name: 'Compare', exact: true }).click()
+  const table = page.getByRole('region', { name: 'Configuration comparison' })
+  await expect(table.getByRole('button', { name: 'Changed 0 rules · 2 other' })).toBeEnabled()
+  await table.getByRole('button', { name: 'Collapse all policy groups' }).click()
+  await expect(
+    table.getByRole('region', { name: 'DNAT collections' }).getByRole('button', { name: 'Local' }),
+  ).toContainText('1 nested change')
+  await table.getByRole('button', { name: 'Changes only' }).click()
+  await expect(table.locator('summary').filter({ hasText: 'publish-service' })).toContainText(
+    '0 of 1 rule',
+  )
+  const rule = table.getByRole('listitem', { name: 'allow-private-service' })
+  await expect(rule).toContainText('IP group changed')
+  await rule.getByRole('button', { name: 'allow-private-service' }).click()
+  await expect(rule.getByRole('cell')).toContainText(['−10.20.0.0/24', '+0.0.0.0/0'])
+})
+
+test('starts with two independent slots and keeps the full table for identical files', async ({
+  page,
+}) => {
+  await page.goto('/firewall-analyzer')
+  await page.getByRole('button', { name: 'Compare configurations' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Compare configurations' })
+  const original = JSON.stringify(FIREWALL_ANALYZER_EXAMPLE)
+  await dialog.getByLabel('Left JSON file').setInputFiles(comparisonFile('original.json', original))
+  await dialog.getByLabel('Right JSON file').setInputFiles(comparisonFile('copy.json', original))
+  await dialog.getByRole('button', { name: 'Discard left configuration' }).click()
+  await expect(dialog.getByText('copy.json')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Compare', exact: true })).toBeDisabled()
+  await dialog
+    .getByRole('region', { name: 'Left configuration' })
+    .getByRole('button', { name: 'Paste JSON' })
+    .click()
+  await dialog.getByLabel('Left JSON text').fill(original)
+  await dialog.getByRole('button', { name: 'Use JSON' }).click()
+  await dialog.getByRole('button', { name: 'Compare', exact: true }).click()
+  const table = page.getByRole('region', { name: 'Configuration comparison' })
+  await expect(table.getByText('No configuration changes')).toBeVisible()
+  await expect(table.locator('[data-collection-id]')).toHaveCount(6)
+  await table.getByText('deny-private-https', { exact: true }).click()
+  await expect(table.getByText('deny-private-service', { exact: true })).toBeVisible()
+  await table.getByRole('button', { name: 'Collapse all policy groups' }).click()
+  await expect(table.getByText('deny-private-service', { exact: true })).toBeHidden()
+  await page.getByRole('button', { name: 'Exit comparison' }).click()
+  await expect(page.getByRole('button', { name: 'Use example' })).toBeVisible()
 })

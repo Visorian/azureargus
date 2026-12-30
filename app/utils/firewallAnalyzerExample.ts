@@ -1,6 +1,6 @@
-import type { FirewallExport, SimulatorTraffic } from '#shared/types/firewallSimulator'
+import type { FirewallExport, AnalyzerTraffic } from '#shared/types/firewallAnalyzer'
 
-export const FIREWALL_SIMULATOR_EXAMPLE_TRAFFIC: SimulatorTraffic = {
+export const FIREWALL_ANALYZER_EXAMPLE_TRAFFIC: AnalyzerTraffic = {
   sourceIp: '10.20.0.10',
   destinationIp: '10.30.0.4',
   destinationPort: '443',
@@ -18,7 +18,7 @@ const sibling = `${scope}/firewallPolicies/restricted-workload`
 const clients = `${scope}/ipGroups/workload-clients`
 const servers = `${scope}/ipGroups/private-services`
 
-export const FIREWALL_SIMULATOR_EXAMPLE: FirewallExport = {
+export const FIREWALL_ANALYZER_EXAMPLE: FirewallExport = {
   selectedPolicyId: child,
   resources: [
     {

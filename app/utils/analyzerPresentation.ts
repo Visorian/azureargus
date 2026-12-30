@@ -1,10 +1,10 @@
 import type {
   FirewallSimulationResult,
   SimulationTraceEntry,
-  SimulatorIpGroup,
-  SimulatorRule,
-} from '#shared/types/firewallSimulator'
-import { firewallResourceKey } from '#shared/utils/firewallSimulator'
+  AnalyzerIpGroup,
+  AnalyzerRule,
+} from '#shared/types/firewallAnalyzer'
+import { firewallResourceKey } from '#shared/utils/firewallAnalyzer'
 
 export function resourceName(id: string): string {
   return id.split('/').findLast((part) => part.length > 0) ?? id
@@ -22,11 +22,11 @@ export function verificationTone(
   return defaultTone
 }
 
-export function simulatorReason(reason: string, missingGroupIds: readonly string[]): string {
+export function analyzerReason(reason: string, missingGroupIds: readonly string[]): string {
   return missingGroupIds.reduce((text, id) => text.replaceAll(id, resourceName(id)), reason)
 }
 
-export function simulatorResultPresentation(result: FirewallSimulationResult | null): {
+export function analyzerResultPresentation(result: FirewallSimulationResult | null): {
   tone: 'warning' | 'error' | 'success'
   label: string
 } {
@@ -51,7 +51,7 @@ export function simulatorResultPresentation(result: FirewallSimulationResult | n
   } as const
 }
 
-export function simulatorCollectionState(
+export function analyzerCollectionState(
   entries: readonly SimulationTraceEntry[] | undefined,
 ): string {
   if (entries?.some((entry) => entry.status === 'unknown') === true) {
@@ -70,16 +70,16 @@ export function simulatorCollectionState(
   return (entries?.length ?? 0) > 0 ? 'No match' : 'Not reached'
 }
 
-export const SIMULATOR_TRACE_LABELS = {
+export const ANALYZER_TRACE_LABELS = {
   match: 'Match',
   'no-match': 'No match',
   unknown: 'Unresolved',
   skipped: 'Skipped',
 }
 
-function simulatorDisplayValue(value: unknown): string {
+function analyzerDisplayValue(value: unknown): string {
   if (Array.isArray(value)) {
-    return value.map((item: unknown) => simulatorDisplayValue(item)).join(', ')
+    return value.map((item: unknown) => analyzerDisplayValue(item)).join(', ')
   }
   if (value === undefined || value === null || value === '') {
     return '—'
@@ -103,9 +103,9 @@ export interface AddressPart {
   missing?: boolean
 }
 
-export function simulatorAddresses(
-  rule: SimulatorRule,
-  groupsById: ReadonlyMap<string, SimulatorIpGroup>,
+export function analyzerAddresses(
+  rule: AnalyzerRule,
+  groupsById: ReadonlyMap<string, AnalyzerIpGroup>,
   side: 'source' | 'destination',
 ): AddressPart[] {
   const fields = rule.properties
@@ -113,7 +113,7 @@ export function simulatorAddresses(
   function add(key: string, label: string) {
     const values = fields[key]
     if (Array.isArray(values) && values.length > 0) {
-      parts.push({ label, values: values.map((value) => simulatorDisplayValue(value)) })
+      parts.push({ label, values: values.map((value) => analyzerDisplayValue(value)) })
     }
   }
   add(`${side}Addresses`, '')
@@ -162,23 +162,21 @@ export function addressSummary(parts: AddressPart[]): string {
   return `${label ? `${label}: ` : ''}${preview}${suffix}`
 }
 
-export function simulatorProtocols(rule: SimulatorRule): string {
+export function analyzerProtocols(rule: AnalyzerRule): string {
   const application = rule.properties['protocols']
   if (rule.ruleType !== 'Application' || !Array.isArray(application)) {
-    return `${simulatorDisplayValue(rule.properties['ipProtocols'] ?? application)} / ${simulatorDisplayValue(
+    return `${analyzerDisplayValue(rule.properties['ipProtocols'] ?? application)} / ${analyzerDisplayValue(
       rule.properties['destinationPorts'],
     )}`
   }
   return application
     .map((protocol: unknown) => {
       if (typeof protocol !== 'object' || protocol === null) {
-        return simulatorDisplayValue(protocol)
+        return analyzerDisplayValue(protocol)
       }
       const type =
-        'protocolType' in protocol
-          ? simulatorDisplayValue(protocol.protocolType).toUpperCase()
-          : '?'
-      const port = 'port' in protocol ? simulatorDisplayValue(protocol.port) : '?'
+        'protocolType' in protocol ? analyzerDisplayValue(protocol.protocolType).toUpperCase() : '?'
+      const port = 'port' in protocol ? analyzerDisplayValue(protocol.port) : '?'
       return `${type}:${port}`
     })
     .join(', ')

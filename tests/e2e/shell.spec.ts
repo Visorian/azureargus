@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 
 import { mockManagedDeployment } from './support/deployment'
 
-const SIMULATOR_URL = /\/firewall-simulator$/u
+const ANALYZER_URL = /\/firewall-analyzer$/u
 const LOGS_URL = /\/logs$/u
 
 test('a managed hard load keeps the requested page and displays the session identity', async ({
@@ -23,12 +23,12 @@ test('a managed hard load keeps the requested page and displays the session iden
     })
   })
 
-  await page.goto('/firewall-simulator')
+  await page.goto('/firewall-analyzer')
 
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
   await expect(page.getByText('architect@example.com', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in with Entra' })).toHaveCount(0)
-  await expect(page).toHaveURL(SIMULATOR_URL)
+  await expect(page).toHaveURL(ANALYZER_URL)
 
   await page.addInitScript(() => {
     new MutationObserver(() => {

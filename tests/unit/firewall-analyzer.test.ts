@@ -1,9 +1,6 @@
-import {
-  exampleConnection,
-  simulateConnection,
-  verification,
-} from '../../app/utils/simulatorGroups'
-import { closestRules, inspectPolicy, ruleEvidence } from '../../app/utils/simulatorInspection'
+import { exampleConnection, simulateConnection, verification } from '../../app/utils/analyzerGroups'
+import { closestRules, inspectPolicy, ruleEvidence } from '../../app/utils/analyzerInspection'
+import { compareConfigurations, configurationGaps } from '../../app/utils/firewallComparison'
 import {
   exampleAddress,
   exampleService,
@@ -30,7 +27,7 @@ import {
   reachesHere,
   targetName,
 } from '../../app/utils/trafficView'
-import type { SimulatorTraffic } from '../../shared/types/firewallSimulator'
+import type { AnalyzerTraffic } from '../../shared/types/firewallAnalyzer'
 import {
   addressRange,
   buildFirewallProcessingPlan,
@@ -39,7 +36,7 @@ import {
   normalizeFirewallSnapshot,
   parseFirewallSnapshot,
   simulateFirewallTraffic,
-} from '../../shared/utils/firewallSimulator'
+} from '../../shared/utils/firewallAnalyzer'
 
 const rootId =
   '/subscriptions/test/resourceGroups/firewall/providers/Microsoft.Network/firewallPolicies/base'
@@ -49,7 +46,7 @@ const siblingId =
   '/subscriptions/test/resourceGroups/firewall/providers/Microsoft.Network/firewallPolicies/sibling'
 const ipGroupId =
   '/subscriptions/test/resourceGroups/firewall/providers/Microsoft.Network/ipGroups/clients'
-const traffic: SimulatorTraffic = {
+const traffic: AnalyzerTraffic = {
   applicationProtocol: 'Https',
   destinationIp: '203.0.113.10',
   destinationPort: '443',
@@ -108,7 +105,7 @@ function policy(id: string, groups: Record<string, unknown>[], basePolicyId?: st
 
 function evaluate(
   resources: unknown,
-  targetTraffic: SimulatorTraffic = traffic,
+  targetTraffic: AnalyzerTraffic = traffic,
   selectedPolicyId = rootId,
 ) {
   const snapshot = normalizeFirewallSnapshot(resources)
@@ -531,7 +528,7 @@ describe('traffic split and trace', () => {
     expect(flowChoices(flow, outside.ranges)).toHaveLength(1)
   })
 
-  it('traces the same first match as the simulator and previews a missing rule', () => {
+  it('traces the same first match as the analyzer and previews a missing rule', () => {
     const { flow, plan, snapshot, target, byId } = inspectFlow(layered)
     const statuses = { 'no-match': 'miss', match: 'match', unknown: 'possible', skipped: 'empty' }
     const destination = address('203.0.113.10')
@@ -3288,5 +3285,292 @@ describe('firewall traffic simulation', () => {
     expect(() => evaluate(resource, { ...traffic, destinationPort: '65536' })).toThrow(
       'destination port',
     )
+  })
+})
+
+const webGroups = (ports: string[], action = 'Allow') => [
+  group('edge', 100, [
+    collection('web', 200, [networkRule('site', { destinationPorts: ports })], action),
+  ]),
+]
+
+const orderedSnapshot = (names: string[], priority: number, action: string) =>
+  normalizeFirewallSnapshot([
+    policy(rootId, [
+      group('edge', 100, [
+        collection(
+          'web',
+          priority,
+          names.map((name) => networkRule(name)),
+          action,
+        ),
+      ]),
+    ]),
+  ])
+
+describe('configuration comparison', () => {
+  it('matches rules within their own policy and reports only changed values', () => {
+    const before = normalizeFirewallSnapshot([
+      policy(rootId, webGroups(['443'])),
+      policy(childId, webGroups(['443', '80']), rootId),
+      { id: ipGroupId, ipAddresses: ['192.0.2.1', '192.0.2.2'] },
+    ])
+    const after = normalizeFirewallSnapshot([
+      { id: ipGroupId.toUpperCase(), ipAddresses: ['192.0.2.2', '192.0.2.3'] },
+      policy(childId, webGroups(['8443', '443']), rootId),
+      policy(rootId, webGroups(['443'])),
+    ])
+    expect(compareConfigurations(before, after).changes).toMatchObject([
+      {
+        kind: 'Rule',
+        status: 'Changed',
+        name: 'site',
+        path: ['child', 'edge', 'web'],
+        fields: [{ label: 'Destination ports', before: ['80'], after: ['8443'], common: ['443'] }],
+      },
+      {
+        kind: 'IP group',
+        status: 'Changed',
+        fields: [{ label: 'IP addresses', before: ['192.0.2.1'], after: ['192.0.2.3'] }],
+      },
+    ])
+  })
+
+  it('keeps processing changes distinct from rule additions and removals', () => {
+    const before = orderedSnapshot(['old', 'api', 'web'], 200, 'Allow')
+    const after = orderedSnapshot(['web', 'api', 'new'], 300, 'Deny')
+    expect(compareConfigurations(before, after).changes).toMatchObject([
+      {
+        kind: 'Collection',
+        fields: [
+          { label: 'Action', before: ['Allow'], after: ['Deny'] },
+          { label: 'Priority', before: ['200'], after: ['300'] },
+        ],
+      },
+      {
+        name: 'web',
+        status: 'Changed',
+        fields: [
+          { label: 'Action', before: ['Allow'], after: ['Deny'] },
+          { label: 'Rule order', before: ['#3'], after: ['#1'], order: true },
+        ],
+      },
+      {
+        name: 'api',
+        status: 'Changed',
+        fields: [{ label: 'Action', before: ['Allow'], after: ['Deny'] }],
+      },
+      { name: 'new', status: 'Added', action: 'Deny' },
+      { name: 'old', status: 'Removed', action: 'Allow' },
+    ])
+    expect(
+      compareConfigurations(before, orderedSnapshot(['api', 'web'], 200, 'Allow')).changes,
+    ).toMatchObject([{ name: 'old', status: 'Removed' }])
+  })
+
+  it('shows nested settings and the action switch alongside a port change', () => {
+    const configuration = { privateRanges: ['192.0.2.0/24'] }
+    const before = normalizeFirewallSnapshot([
+      {
+        ...policy(rootId, webGroups(['443'])),
+        intrusionDetection: { mode: 'Alert', configuration },
+      },
+    ])
+    const after = normalizeFirewallSnapshot([
+      {
+        ...policy(rootId, webGroups(['9443'], 'Deny')),
+        intrusionDetection: { mode: 'Deny', configuration },
+      },
+    ])
+    const changes = compareConfigurations(before, after).changes
+    expect(changes).toMatchObject([
+      {
+        kind: 'Policy',
+        fields: [{ label: 'Intrusion detection / Mode', before: ['Alert'], after: ['Deny'] }],
+      },
+      { kind: 'Collection', fields: [{ label: 'Action', before: ['Allow'], after: ['Deny'] }] },
+      {
+        kind: 'Rule',
+        previousAction: 'Allow',
+        action: 'Deny',
+        fields: [
+          { label: 'Action', before: ['Allow'], after: ['Deny'] },
+          { label: 'Destination ports', before: ['443'], after: ['9443'] },
+        ],
+      },
+    ])
+  })
+
+  it('ignores volatile export metadata, selected policy, property and membership order', () => {
+    const snapshot = normalizeFirewallSnapshot([
+      {
+        ...policy(rootId, [
+          group('edge', 100, [collection('web', 200, [applicationRule('site')])]),
+        ]),
+        etag: 'a',
+        dnsSettings: { enableProxy: true, servers: ['192.0.2.1'] },
+      },
+      policy(childId, [], rootId),
+      { id: ipGroupId, ipAddresses: ['192.0.2.1', '192.0.2.2'] },
+    ])
+    const exported = exportFirewallSnapshot(snapshot)
+    const updated = parseFirewallSnapshot(
+      JSON.stringify({ ...exported, selectedPolicyId: childId })
+        .replace('"etag":"a"', '"etag":"b"')
+        .replace(
+          '"enableProxy":true,"servers":["192.0.2.1"]',
+          '"servers":["192.0.2.1"],"enableProxy":true',
+        )
+        .replace('"192.0.2.1","192.0.2.2"', '"192.0.2.2","192.0.2.1"'),
+    )
+    expect(compareConfigurations(snapshot, updated).changes).toStrictEqual([])
+  })
+
+  it('keeps unchanged and deleted branches in the table and resolves each side’s addresses', () => {
+    const shared = policy(rootId, webGroups(['443']))
+    const rules = [
+      group('office', 100, [
+        collection('web', 200, [
+          networkRule('legacy', { sourceAddresses: [], sourceIpGroups: [ipGroupId] }),
+        ]),
+      ]),
+    ]
+    const left = normalizeFirewallSnapshot([
+      shared,
+      policy(childId, rules, rootId),
+      { id: ipGroupId, ipAddresses: ['192.0.2.1'] },
+    ])
+    const right = normalizeFirewallSnapshot([
+      shared,
+      policy(siblingId, rules, rootId),
+      { id: ipGroupId, ipAddresses: ['192.0.2.2'] },
+    ])
+    const table = compareConfigurations(left, right)
+    expect(table.total).toBe(3)
+    expect(
+      table.collections.map((row) => [
+        row.collection.policyName,
+        row.collection.inherited,
+        table.collectionChanges.get(row.collection.id)?.status,
+      ]),
+    ).toStrictEqual([
+      ['base', true, undefined],
+      ['sibling', false, 'Added'],
+      ['child', false, 'Removed'],
+    ])
+    expect(
+      table.collections.flatMap((row) =>
+        row.rules.map((detail) => [
+          detail.from[0]?.values,
+          table.ruleChanges.get(detail.rule)?.status,
+        ]),
+      ),
+    ).toStrictEqual([
+      [['10.0.0.0/24'], undefined],
+      [['192.0.2.2'], 'Added'],
+      [['192.0.2.1'], 'Removed'],
+    ])
+    expect(
+      compareConfigurations(right, left).collections.map((row) => row.collection.policyName),
+    ).toStrictEqual(['base', 'child', 'sibling'])
+    expect(compareConfigurations(left, left).total).toBe(2)
+  })
+
+  it('marks a single move in a long collection, ignoring the resulting index shifts', () => {
+    const names = Array.from({ length: 50 }, (_, index) => `entry-${index}`)
+    const left = orderedSnapshot(names, 100, 'Allow')
+    const right = orderedSnapshot([...names.slice(1), 'entry-0'], 100, 'Allow')
+    expect(compareConfigurations(left, right).changes).toMatchObject([
+      { name: 'entry-0', fields: [{ label: 'Rule order', before: ['#1'], after: ['#50'] }] },
+    ])
+    expect(compareConfigurations(right, left).changes).toMatchObject([
+      { name: 'entry-0', fields: [{ label: 'Rule order', before: ['#50'], after: ['#1'] }] },
+    ])
+  })
+
+  it('shows both moves in a reversal even when the middle rule keeps its position', () => {
+    const left = orderedSnapshot(['one', 'two', 'three'], 100, 'Allow')
+    const right = orderedSnapshot(['three', 'two', 'one'], 100, 'Allow')
+    expect(compareConfigurations(left, right).changes).toMatchObject([
+      { name: 'three', fields: [{ label: 'Rule order', before: ['#3'], after: ['#1'] }] },
+      {
+        name: 'two',
+        fields: [{ label: 'Rule order', before: ['Before three'], after: ['After three'] }],
+      },
+    ])
+  })
+
+  it('detects an order change even when a new rule offsets the move', () => {
+    const left = orderedSnapshot(['one', 'two'], 100, 'Allow')
+    const right = orderedSnapshot(['added', 'two', 'one'], 100, 'Allow')
+    const table = compareConfigurations(left, right)
+    expect(table.changes.map((change) => change.status)).toStrictEqual(['Added', 'Changed'])
+  })
+
+  it('distinguishes a referenced group update from editing a rule', () => {
+    const resources = [
+      policy(rootId, [
+        group('office', 100, [
+          collection('web', 200, [
+            networkRule('site', { sourceAddresses: [], sourceIpGroups: [ipGroupId] }),
+          ]),
+        ]),
+      ]),
+    ]
+    const left = normalizeFirewallSnapshot([
+      ...resources,
+      { id: ipGroupId, ipAddresses: ['192.0.2.1'] },
+    ])
+    const right = normalizeFirewallSnapshot([
+      ...resources,
+      { id: ipGroupId, ipAddresses: ['0.0.0.0/0'] },
+    ])
+    const table = compareConfigurations(left, right)
+    expect(table.ruleChanges.size).toBe(0)
+    expect([...table.groupImpacts.values()]).toMatchObject([
+      [{ kind: 'IP group', fields: [{ before: ['192.0.2.1'], after: ['0.0.0.0/0'] }] }],
+    ])
+  })
+
+  it('keeps global groups first and the current priority across removed stages and ID casing', () => {
+    const left = normalizeFirewallSnapshot([
+      policy(childId, webGroups(['80']), rootId),
+      policy(rootId, [
+        group('edge', 100, [
+          collection('web', 200, [networkRule('site')]),
+          collection('old', 300, [applicationRule()]),
+        ]),
+      ]),
+    ])
+    const right = normalizeFirewallSnapshot([
+      policy(childId, webGroups(['80']), rootId),
+      policy(rootId.toUpperCase(), [
+        group('EDGE', 500, [collection('WEB', 200, [networkRule('SITE')])]),
+      ]),
+    ])
+    const table = compareConfigurations(left, right)
+    expect(
+      table.collections.map(({ collection: c }) => [
+        c.name,
+        c.policyId,
+        c.groupName,
+        c.groupPriority,
+      ]),
+    ).toStrictEqual([
+      ['WEB', rootId.toUpperCase(), 'EDGE', 500],
+      ['old', rootId.toUpperCase(), 'EDGE', 500],
+      ['web', childId, 'edge', 100],
+    ])
+    expect(table.changes.filter((change) => change.status === 'Added')).toStrictEqual([])
+  })
+
+  it('flags missing references even on sibling policies outside the active plan', () => {
+    const before = normalizeFirewallSnapshot([policy(rootId, []), policy(childId, [], rootId)])
+    const after = normalizeFirewallSnapshot([policy(rootId, []), policy(childId, [], siblingId)])
+    expect(configurationGaps(before)).toStrictEqual([])
+    expect(configurationGaps(after)).toStrictEqual([expect.stringContaining(siblingId)])
+    expect(compareConfigurations(before, after).changes).toMatchObject([
+      { name: 'child', fields: [{ label: 'Base policy', before: [rootId], after: [siblingId] }] },
+    ])
   })
 })

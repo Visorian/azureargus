@@ -67,7 +67,7 @@ jobs:
           preview_pid=$!
           trap 'kill "$preview_pid" 2>/dev/null || true; wait "$preview_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused --max-time 5 \
-            http://127.0.0.1:3000/firewall-simulator --output /dev/null
+            http://127.0.0.1:3000/firewall-analyzer --output /dev/null
           curl -fsS http://127.0.0.1:3000/api/ready | jq -e '.ready == true'
           # A fixed source and complete login endpoints must still fail without session secrets.
           NUXT_DEPLOYMENT_MODE=managed NUXT_REQUIRED_OPERATOR_ROLE=AzureArgus.Operator \

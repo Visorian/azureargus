@@ -11,7 +11,7 @@ into your own Azure environment.
 - [Features](#features)
 - [Live Event Hub streaming](#live-event-hub-streaming)
 - [DNS analytics](#dns-analytics)
-- [Firewall rule simulator](#firewall-rule-simulator)
+- [Firewall rule analyzer](#firewall-rule-analyzer)
 - [Quick start](#quick-start)
   - [Use public hosted instance](#use-public-hosted-instance)
   - [Deploy your own instance](#deploy-your-own-instance)
@@ -49,9 +49,9 @@ into your own Azure environment.
 
 ![Azure Argus showing DNS activity and analysis controls](./docs/assets/azure-argus-dns-analytics.png)
 
-## Firewall rule simulator
+## Firewall rule analyzer
 
-Open **Rule simulator** to see collections in processing order and test a new connection. Select a
+Open **Rule analyzer** to see collections in processing order and test a new connection. Select a
 child policy to combine it with its base policy. Sibling policies remain separate. Azure rejects
 a base policy that itself inherits from another policy; deeper imported chains are flagged as
 indeterminate.
@@ -65,6 +65,25 @@ Each import starts with blank source and destination fields. **Use example** fil
 When a bundle contains several policies and no selected target, choose a policy before simulating.
 **Download snapshot** saves the selected policy ID so you can test the same policy after reimport.
 
+### Compare configurations
+
+Choose **Compare configurations**. The active configuration starts on the left. You can also
+start with two empty slots. Choose, drop or paste JSON on either side, then select **Compare**.
+
+The **Rules** table shows both exports across all policies. Green marks additions on the right,
+red marks removals from the left and blue marks changes. Expand a rule to compare its values.
+Select **Changes only** to include rules affected by IP group updates alongside direct edits.
+The **Added**, **Changed** and **Removed** filters count rules separately from other resources.
+
+Use **Edit comparison** to swap, discard or replace files. **Exit comparison** returns to the
+original configuration and connection test. The browser processes both files locally.
+
+The analyzer matches policies and IP groups by resource ID and rules by name within their
+collection. A change in capitalization counts as an edit. Other renames and moves between
+collections appear as a removal and an addition. Check incomplete exports before treating a missing resource as a deletion.
+
+### Import configurations
+
 Paste Azure CLI or REST JSON, upload JSON files together, or connect to Azure and enter policy or
 policy-backed firewall resource IDs. Live loading reads each selected policy, its ancestors, all
 collection groups, and referenced IP groups. It uses the same browser Azure sign-in configuration
@@ -73,7 +92,7 @@ deployments support file and text imports. Import and simulation work without si
 
 For offline imports, choose **Get export command**. Under **Export by**, choose **Policy** and
 enter just the policy name, or choose **Firewall** to use the firewall's attached policy.
-The export follows parent policies to the root. On import, the simulator selects the named
+The export follows parent policies to the root. On import, the analyzer selects the named
 or attached policy automatically. Subscription and resource group are optional.
 
 If you name a base policy, the export also includes its child policies. To compare a firewall's
@@ -85,7 +104,7 @@ script and paste it into Azure Cloud Shell. It reads the configuration and refer
 directly from Azure. For a shorter command, **Download helper** fetches and runs the export script
 from the application's Git revision on GitHub.
 
-Choose **Text to paste** to copy the JSON into the simulator, or **JSON file to upload** to save
+Choose **Text to paste** to copy the JSON into the analyzer, or **JSON file to upload** to save
 `firewall-configuration.json` in Cloud Shell. The export preserves any existing file with that name.
 Rename or remove it before running another file export.
 
@@ -98,7 +117,7 @@ The export command and live loader include the list. The declared group IDs must
 groups for each policy. Resolve ARM expressions and supply a valid translation target and port for
 each DNAT rule before importing.
 
-The simulator evaluates new connections against configured DNAT, network, and application rules.
+The analyzer evaluates new connections against configured DNAT, network, and application rules.
 It shows unresolved matches when a result depends on missing data, service tags, firewall DNS,
 URL or category classification, application destination addresses, geography, Kubernetes selectors,
 or built-in infrastructure rules. Threat intelligence, IDPS, TLS
@@ -477,7 +496,7 @@ binding. Template creates no Azure DNS or certificate resources.
 Editing a query preserves your live logs and DNS results. Returning to Live Event Hub cancels a
 running query. Select Resume to continue a paused stream.
 
-When you visit the rule simulator, a managed stream stays connected and keeps its filters and
+When you visit the rule analyzer, a managed stream stays connected and keeps its filters and
 DNS results. Leaving a temporary Event Hub session asks for confirmation because disconnecting
 clears its live and saved records.
 

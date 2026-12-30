@@ -4,8 +4,8 @@ import { join } from 'node:path'
 
 import { createFirewallExportCommand } from '../../app/utils/firewallExportCommand'
 import type { FirewallExportCommandOptions } from '../../app/utils/firewallExportCommand'
-import type { FirewallExport } from '../../shared/types/firewallSimulator'
-import { parseFirewallSnapshot } from '../../shared/utils/firewallSimulator'
+import type { FirewallExport } from '../../shared/types/firewallAnalyzer'
+import { parseFirewallSnapshot } from '../../shared/utils/firewallAnalyzer'
 import hierarchy from '../fixtures/firewall/azure-policy-hierarchy.sanitized.json'
 
 const environments = ['bash-cli', 'azure-powershell', 'powershell-cli'] as const

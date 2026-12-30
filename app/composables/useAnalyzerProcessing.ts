@@ -4,18 +4,26 @@ import type {
   FirewallSimulationResult,
   ProcessingCollection,
   SimulationTraceEntry,
-  SimulatorRuleType,
-} from '#shared/types/firewallSimulator'
-import { addressRange } from '#shared/utils/firewallSimulator'
-import { ruleContainsTarget } from '~/utils/simulatorInspection'
-import type { PolicyInspection } from '~/utils/simulatorInspection'
+  AnalyzerRuleType,
+} from '#shared/types/firewallAnalyzer'
+import { addressRange, firewallResourceKey } from '#shared/utils/firewallAnalyzer'
+import { ruleContainsTarget } from '~/utils/analyzerInspection'
+import type { PolicyInspection } from '~/utils/analyzerInspection'
+import type { ComparisonTable, ConfigurationChange } from '~/utils/firewallComparison'
 
-type Rows = PolicyInspection['collections']
+type Rows = (PolicyInspection['collections'][number] & {
+  change?: ConfigurationChange
+  groupChange?: ConfigurationChange
+  ruleChanges: number
+  totalRules: number
+})[]
 interface PolicyGroup {
   id: string
   ordinal: number
   first: ProcessingCollection
   rows: Rows
+  change?: ConfigurationChange
+  nestedChanges: number
 }
 
 function groupId(collection: ProcessingCollection) {
@@ -28,17 +36,26 @@ function policyGroups(rows: Rows) {
     const { collection } = row
     const id = groupId(collection)
     const previous = groups.at(-1)
+    const nestedChanges = row.ruleChanges + Number(Boolean(row.change))
     if (previous?.id === id) {
       previous.rows.push(row)
+      previous.nestedChanges += nestedChanges
     } else {
-      groups.push({ id, ordinal: row.ordinal, first: collection, rows: [row] })
+      groups.push({
+        id,
+        ordinal: row.ordinal,
+        first: collection,
+        rows: [row],
+        change: row.groupChange,
+        nestedChanges,
+      })
     }
   }
   return groups
 }
 
 const termsPattern = /\s+/u
-interface SimulatorProcessing {
+interface AnalyzerProcessing {
   afterCollectionsOpen: Ref<boolean>
   search: Ref<string>
   includeAny: Ref<boolean>
@@ -49,7 +66,8 @@ interface SimulatorProcessing {
   filtered: ComputedRef<boolean>
   ruleCount: ComputedRef<number>
   visibleCollections: ComputedRef<Rows>
-  sections: ComputedRef<{ type: SimulatorRuleType; count: number; groups: PolicyGroup[] }[]>
+  resources: ComputedRef<ConfigurationChange[]>
+  sections: ComputedRef<{ type: AnalyzerRuleType; count: number; groups: PolicyGroup[] }[]>
   groupsExpanded: ComputedRef<boolean>
   isGroupOpen: (id: string) => boolean
   toggleGroup: (id: string) => void
@@ -61,17 +79,17 @@ interface SimulatorProcessing {
   isOpen: (id: string) => boolean
   setCollectionOpen: (id: string, open: boolean) => void
 }
-export function useSimulatorProcessing(
-  getInspection: () => PolicyInspection,
+export function useAnalyzerProcessing(
+  getInspection: () => PolicyInspection | ComparisonTable,
   getResult: () => FirewallSimulationResult | null,
-): SimulatorProcessing {
+): AnalyzerProcessing {
   const afterCollectionsOpen = ref(false)
   const search = ref('')
   const policy = ref('all')
   const action = ref('all')
   const view = ref('all')
   const openCollections = ref(new Set<string>())
-  const types: SimulatorRuleType[] = ['DNAT', 'Network', 'Application']
+  const types: AnalyzerRuleType[] = ['DNAT', 'Network', 'Application']
   const normalizedSearch = computed(() => search.value.trim().toLowerCase())
   const terms = computed(() => normalizedSearch.value.split(termsPattern))
   const addressQuery = computed(() =>
@@ -99,28 +117,77 @@ export function useSimulatorProcessing(
   function traceFor(id: string, index: number) {
     return traceByCollection.value.get(id)?.[index]
   }
+  const comparison = computed(() => {
+    const table = getInspection()
+    return 'changes' in table ? table : undefined
+  })
+  function matchesStatus(change?: ConfigurationChange) {
+    return (
+      view.value === 'all' ||
+      change?.status === view.value ||
+      (view.value === 'changes' && Boolean(change))
+    )
+  }
+  const resources = computed(
+    () =>
+      comparison.value?.resources.filter((change) => {
+        if (
+          !matchesStatus(change) ||
+          action.value !== 'all' ||
+          (policy.value !== 'all' &&
+            firewallResourceKey(policy.value) !== firewallResourceKey(change.resourceId))
+        ) {
+          return false
+        }
+        const text = [
+          change.name,
+          ...change.path,
+          change.resourceId,
+          change.kind,
+          ...change.fields.flatMap((f) => [f.label].concat(f.before, f.after, f.common ?? [])),
+        ]
+          .join('\n')
+          .toLowerCase()
+        return terms.value.every((term) => text.includes(term))
+      }) ?? [],
+  )
   const visibleCollections = computed(() => {
     return getInspection().collections.flatMap((item) => {
       const { collection } = item
+      const diff = comparison.value
+      const collectionChange = diff?.collectionChanges.get(collection.id)
+      const groupChange = diff?.groupChanges.get(collection.id)
       if (
-        (policy.value !== 'all' && policy.value !== collection.policyId) ||
-        (action.value !== 'all' && action.value !== collection.action)
+        (policy.value !== 'all' &&
+          firewallResourceKey(policy.value) !== firewallResourceKey(collection.policyId)) ||
+        (action.value !== 'all' &&
+          action.value !== collection.action &&
+          action.value !== collectionChange?.previousAction)
       ) {
         return []
       }
       const rules = item.rules.filter((detail) => {
         if (
+          diff &&
+          !matchesStatus(diff.ruleChanges.get(detail.rule)) &&
+          !(view.value === 'changes' && diff.groupImpacts.has(detail.rule))
+        ) {
+          return false
+        }
+        const previous = diff?.previousRules.get(detail.rule)
+        if (
           !terms.value.every(
             (term) =>
               item.searchText.includes(term) ||
               detail.searchText.includes(term) ||
-              ruleContainsTarget(detail, term, includeAny.value),
+              ruleContainsTarget(detail, term, includeAny.value) ||
+              (previous !== undefined && ruleContainsTarget(previous, term, includeAny.value)),
           )
         ) {
           return false
         }
         const current = view.value
-        if (current === 'all') {
+        if (diff || current === 'all') {
           return true
         }
         if (current === 'review') {
@@ -141,7 +208,28 @@ export function useSimulatorProcessing(
         }
         return entry?.status === current
       })
-      return rules.length > 0 || !filtered.value ? [{ ...item, rules }] : []
+      const parentMatch =
+        diff !== undefined &&
+        (matchesStatus(collectionChange) || matchesStatus(groupChange)) &&
+        terms.value.every((term) => item.searchText.includes(term)) &&
+        (view.value !== 'all' || item.rules.length === 0)
+      if (rules.length === 0 && filtered.value && !parentMatch) {
+        return []
+      }
+      const ruleChanges = diff
+        ? rules.filter(({ rule }) => diff.ruleChanges.has(rule) || diff.groupImpacts.has(rule))
+            .length
+        : 0
+      return [
+        {
+          ...item,
+          rules,
+          totalRules: item.rules.length,
+          change: collectionChange,
+          groupChange,
+          ruleChanges,
+        },
+      ]
     })
   })
   const sections = computed(() =>
@@ -210,6 +298,17 @@ export function useSimulatorProcessing(
     if (collapsed.value.has(id)) {
       return false
     }
+    const diff = comparison.value
+    if (diff && !filtered.value) {
+      const row = diff.byId.get(id)
+      if (
+        row &&
+        row.rules.length <= 15 &&
+        row.rules.some(({ rule }) => diff.ruleChanges.has(rule) || diff.groupImpacts.has(rule))
+      ) {
+        return true
+      }
+    }
     if (filtered.value && !compactMatches.value) {
       return true
     }
@@ -268,6 +367,7 @@ export function useSimulatorProcessing(
     filtered,
     ruleCount,
     visibleCollections,
+    resources,
     sections,
     groupsExpanded,
     isGroupOpen,

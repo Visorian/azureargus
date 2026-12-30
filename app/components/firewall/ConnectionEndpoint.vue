@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { GroupOption } from '~/utils/simulatorGroups'
-import { matchesIpGroupAddress } from '~/utils/simulatorInspection'
+import type { GroupOption } from '~/utils/analyzerGroups'
+import { matchesIpGroupAddress } from '~/utils/analyzerInspection'
 
 const ip = defineModel<string>({ required: true })
 const group = defineModel<string>('group', { required: true })
@@ -77,7 +77,7 @@ onDeactivated(() => {
     </template>
     <USelectMenu
       v-if="selecting"
-      :id="`simulator-${side}-group`"
+      :id="`analyzer-${side}-group`"
       v-model:open="open"
       v-model="group"
       v-model:search-term="query"
@@ -98,7 +98,7 @@ onDeactivated(() => {
     />
     <UInput
       v-else
-      :id="`simulator-${side}-ip`"
+      :id="`analyzer-${side}-ip`"
       ref="field"
       v-model.trim="ip"
       required
@@ -106,7 +106,7 @@ onDeactivated(() => {
       :spellcheck="false"
       autocapitalize="off"
       autocomplete="off"
-      class="simulator-identifiers w-full"
+      class="analyzer-identifiers w-full"
       @blur="$emit('blur')"
     />
   </UFormField>

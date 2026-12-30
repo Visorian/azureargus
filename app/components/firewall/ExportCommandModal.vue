@@ -178,7 +178,7 @@ function selectCommand() {
               autoresize
               :rows="3"
               wrap="soft"
-              class="simulator-identifiers w-full min-w-0"
+              class="analyzer-identifiers w-full min-w-0"
               :spellcheck="false"
             />
           </UFormField>

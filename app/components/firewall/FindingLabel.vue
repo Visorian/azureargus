@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { needsReview } from '~/utils/analyzerInspection'
 import type { RuleFinding } from '~/utils/firewallCoverage'
-import { needsReview } from '~/utils/simulatorInspection'
 
 const props = defineProps<{ finding: RuleFinding }>()
 const priority = computed(() => needsReview(props.finding))
