@@ -21,10 +21,10 @@ const errors = reactive({ left: '', right: '' })
 const generation = { left: 0, right: 0 }
 const busy = computed(() => loading.left || loading.right)
 
-function setFile(side: Side, file?: ComparisonSource) {
+function setFile(side: Side, file?: ComparisonSource, error = '') {
   generation[side] += 1
   files[side] = file
-  errors[side] = ''
+  errors[side] = error
   loading[side] = false
   pasted[side] = ''
   if (paste.value === side) {
@@ -41,9 +41,10 @@ onDeactivated(() => {
 })
 
 function swap() {
-  const { left, right } = files
-  setFile('left', right)
-  setFile('right', left)
+  const left = files.left
+  const leftError = errors.left
+  setFile('left', files.right, errors.right)
+  setFile('right', left, leftError)
 }
 async function read(side: Side, selection?: FileList | null) {
   dragging.value = undefined

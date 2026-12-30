@@ -15,6 +15,7 @@ type Rows = (PolicyInspection['collections'][number] & {
   change?: ConfigurationChange
   groupChange?: ConfigurationChange
   ruleChanges: number
+  totalRules: number
 })[]
 interface PolicyGroup {
   id: string
@@ -219,7 +220,16 @@ export function useAnalyzerProcessing(
         ? rules.filter(({ rule }) => diff.ruleChanges.has(rule) || diff.groupImpacts.has(rule))
             .length
         : 0
-      return [{ ...item, rules, change: collectionChange, groupChange, ruleChanges }]
+      return [
+        {
+          ...item,
+          rules,
+          totalRules: item.rules.length,
+          change: collectionChange,
+          groupChange,
+          ruleChanges,
+        },
+      ]
     })
   })
   const sections = computed(() =>

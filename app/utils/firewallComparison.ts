@@ -306,11 +306,18 @@ function objectFields(value: FirewallJsonValue) {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined
 }
 
+interface RuleMove {
+  left: number
+  right: number
+  crossed?: string
+}
+
 function ruleMoves(before: Set<string>, after: Set<string>) {
   // A longest increasing subsequence of old positions identifies the rules that stayed in order.
   const positions = new Map([...before].filter((key) => after.has(key)).map((key, i) => [key, i]))
   const tails: { position: number; key: string }[] = []
-  const links = new Map<string, { left: number; right: number; previous?: string }>()
+  const links = new Map<string, RuleMove & { previous?: string }>()
+  let furthest: { position: number; key: string } | undefined
   for (const key of after) {
     const position = positions.get(key)
     if (position === undefined) {
@@ -326,8 +333,18 @@ function ruleMoves(before: Set<string>, after: Set<string>) {
         high = middle
       }
     }
-    links.set(key, { left: position, right: links.size, previous: tails[low - 1]?.key })
-    tails[low] = { position, key }
+    // In a reversal even a rule at the same index can switch sides with another rule.
+    const current = { position, key }
+    links.set(key, {
+      left: position,
+      right: links.size,
+      previous: tails[low - 1]?.key,
+      crossed: furthest && furthest.position > position ? furthest.key : undefined,
+    })
+    if (!furthest || position > furthest.position) {
+      furthest = current
+    }
+    tails[low] = current
   }
   let key = tails.at(-1)?.key
   while (key !== undefined) {
@@ -377,7 +394,7 @@ export function compareConfigurations(
       firewallResourceKey(updated.get(key)?.resourceId ?? original.get(key)?.resourceId ?? ''),
     )
   children.set('', new Set(roots.toSorted((a, b) => Number(isBase(b)) - Number(isBase(a)))))
-  let moved = new Map<string, { left: number; right: number }>()
+  let moved = new Map<string, RuleMove>()
   const table: ComparisonTable = {
     total: 0,
     collections: [],
@@ -419,7 +436,14 @@ export function compareConfigurations(
       const relative = a.index === b.index
       const left = relative ? move.left : a.index
       const right = relative ? move.right : b.index
-      if (left !== right) {
+      if (left === right && move.crossed !== undefined) {
+        fields.push({
+          label: 'Rule order',
+          before: [`Before ${original.get(move.crossed)?.name}`],
+          after: [`After ${updated.get(move.crossed)?.name}`],
+          order: true,
+        })
+      } else if (left !== right) {
         fields.push({
           label: relative ? 'Order among retained rules' : 'Rule order',
           before: [`#${left + 1}`],

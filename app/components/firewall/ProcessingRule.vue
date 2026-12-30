@@ -94,13 +94,13 @@ const traceTone = computed(() => {
         <span class="truncate font-mono text-xs">{{ detail.service }}</span>
         <span v-if="change || impacts" class="flex flex-col items-start text-xs">
           <FirewallChangeLabel v-if="change" :status="change.status" />
-          <span v-if="impacts" class="flex items-center gap-1 font-medium text-primary"
-            ><UIcon name="i-lucide-boxes" class="size-3.5" />IP group changed</span
-          >
-          <span v-else-if="change?.status === 'Changed'" class="font-normal text-muted">
+          <span v-if="change?.status === 'Changed'" class="font-normal text-muted">
             {{ change.fields[0]?.label
             }}<template v-if="change.fields.length > 1"> +{{ change.fields.length - 1 }}</template>
           </span>
+          <span v-if="impacts" class="flex items-center gap-1 font-medium text-primary"
+            ><UIcon name="i-lucide-boxes" class="size-3.5" />IP group changed</span
+          >
         </span>
         <span
           v-else-if="result || mainFinding || detail.limit"

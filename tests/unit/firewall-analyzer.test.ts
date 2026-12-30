@@ -3488,6 +3488,18 @@ describe('configuration comparison', () => {
     ])
   })
 
+  it('shows both moves in a reversal even when the middle rule keeps its position', () => {
+    const left = orderedSnapshot(['one', 'two', 'three'], 100, 'Allow')
+    const right = orderedSnapshot(['three', 'two', 'one'], 100, 'Allow')
+    expect(compareConfigurations(left, right).changes).toMatchObject([
+      { name: 'three', fields: [{ label: 'Rule order', before: ['#3'], after: ['#1'] }] },
+      {
+        name: 'two',
+        fields: [{ label: 'Rule order', before: ['Before three'], after: ['After three'] }],
+      },
+    ])
+  })
+
   it('detects an order change even when a new rule offsets the move', () => {
     const left = orderedSnapshot(['one', 'two'], 100, 'Allow')
     const right = orderedSnapshot(['added', 'two', 'one'], 100, 'Allow')

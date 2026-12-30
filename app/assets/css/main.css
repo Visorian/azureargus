@@ -965,7 +965,7 @@ button.app-control:is([role='combobox'], [aria-haspopup='listbox']):focus-visibl
   box-shadow: inset 3px 0 0 var(--ui-primary);
 }
 @media (width >= 64rem) {
-  .processing-stage [data-change] .processing-collection {
+  .processing-comparison .processing-collection {
     grid-template-columns: 3rem minmax(0, 1fr) 7rem 10rem 5rem 14rem;
   }
   .analyzer-workspace {

@@ -431,6 +431,7 @@ defineExpose({ focusDecision, showRules })
       :key="section.type"
       :aria-label="`${section.type} collections`"
       class="processing-stage"
+      :class="{ 'processing-comparison': comparison }"
     >
       <h3 class="flex items-center gap-3 py-1 text-base font-semibold">
         {{ section.type }}
@@ -522,9 +523,12 @@ defineExpose({ focusDecision, showRules })
                       >{{ previousPriority(row.change) }} → </template
                     >{{ row.collection.priority }}</span
                   >
-                  <span class="text-xs font-normal text-muted"
-                    >{{ row.rules.length }} {{ row.rules.length === 1 ? 'rule' : 'rules' }}</span
-                  >
+                  <span class="text-xs font-normal text-muted">
+                    <template v-if="row.rules.length < row.totalRules"
+                      >{{ row.rules.length }} of
+                    </template>
+                    {{ row.totalRules }} {{ row.totalRules === 1 ? 'rule' : 'rules' }}
+                  </span>
                   <span class="flex flex-wrap items-center gap-1 text-xs">
                     <FirewallChangeLabel v-if="row.change" :status="row.change.status" />
                     <span v-if="comparison && row.ruleChanges" class="text-primary"

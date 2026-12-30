@@ -2551,6 +2551,11 @@ test('compares independent JSON snapshots in Rules without replacing the active 
   await dialog.getByLabel('Right JSON file').setInputFiles(comparisonFile('bad.json', '{'))
   await expect(dialog.getByRole('alert')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Apply changes' })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Swap left and right' }).click()
+  await expect(
+    dialog.getByRole('region', { name: 'Left configuration' }).getByRole('alert'),
+  ).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Apply changes' })).toBeDisabled()
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(table.getByRole('cell')).toContainText(['−9443', '+8443'])
   await edit.click()
@@ -2561,10 +2566,15 @@ test('compares independent JSON snapshots in Rules without replacing the active 
     .setInputFiles(
       comparisonFile(
         'more-clients.json',
-        updated.replace('"10.20.0.0/24"', '"10.20.0.0/24","192.0.2.99"'),
+        updated
+          .replace('"10.20.0.0/24"', '"10.20.0.0/24","192.0.2.99"')
+          .replaceAll('"destinationPorts":["443"]', '"destinationPorts":["8443"]'),
       ),
     )
   await dialog.getByRole('button', { name: 'Apply changes' }).click()
+  const affected = table.getByRole('listitem', { name: 'allow-private-service' })
+  await expect(affected).toContainText('Destination ports')
+  await expect(affected).toContainText('IP group changed')
   await table
     .getByRole('region', { name: 'Configuration changes' })
     .getByText('workload-clients', { exact: true })
@@ -2597,6 +2607,9 @@ test('separates changed resources from direct rule edits and reveals affected ru
     table.getByRole('region', { name: 'DNAT collections' }).getByRole('button', { name: 'Local' }),
   ).toContainText('1 nested change')
   await table.getByRole('button', { name: 'Changes only' }).click()
+  await expect(table.locator('summary').filter({ hasText: 'publish-service' })).toContainText(
+    '0 of 1 rule',
+  )
   const rule = table.getByRole('listitem', { name: 'allow-private-service' })
   await expect(rule).toContainText('IP group changed')
   await rule.getByRole('button', { name: 'allow-private-service' }).click()
