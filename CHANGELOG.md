@@ -1,6 +1,34 @@
 # Changelog
 
 
+## [0.6.0](https://github.com/Visorian/azureargus/compare/v0.5.0...v0.6.0) (2026-12-30)
+
+
+### Features
+
+* **frontend:** add firewall simulator and shared standards ([#110](https://github.com/Visorian/azureargus/issues/110)) ([261bc58](https://github.com/Visorian/azureargus/commit/261bc58e2ff08e7bdd864cebda7fe330891a4606))
+* **frontend:** align application design and shared controls ([#112](https://github.com/Visorian/azureargus/issues/112)) ([ed5de78](https://github.com/Visorian/azureargus/commit/ed5de78ac63b5a3869438df4cc0c473f3fd527e9))
+* **frontend:** explain firewall decisions and verify policy changes ([#156](https://github.com/Visorian/azureargus/issues/156)) ([e748e33](https://github.com/Visorian/azureargus/commit/e748e33ed90d8f62884c3883a9374a73c6e41e83))
+* **frontend:** improve mobile log navigation and filtering ([#108](https://github.com/Visorian/azureargus/issues/108)) ([3d80cc9](https://github.com/Visorian/azureargus/commit/3d80cc92f2ba72a27b9191adc52d9c6133cb372a))
+* **frontend:** preserve firewall policy selection and support managed deployments ([#133](https://github.com/Visorian/azureargus/issues/133)) ([d4a7f55](https://github.com/Visorian/azureargus/commit/d4a7f550785d084ba184ded0bf8430f7570a09db))
+* **frontend:** show self-contained firewall export scripts by default ([#155](https://github.com/Visorian/azureargus/issues/155)) ([9f1d27f](https://github.com/Visorian/azureargus/commit/9f1d27f2092f3c75b92c1f2b013191614f352672))
+
+
+### Bug Fixes
+
+* **deps:** update dependencies and restore CI checks ([#134](https://github.com/Visorian/azureargus/issues/134)) ([6e01671](https://github.com/Visorian/azureargus/commit/6e016719f672b03743b2ceaf857906ec76eb98bc))
+* **frontend:** discover directories for the connected Azure account ([#132](https://github.com/Visorian/azureargus/issues/132)) ([77411c1](https://github.com/Visorian/azureargus/commit/77411c187eadb6511717ce70614d6028561c8383))
+* **frontend:** distinguish same-named policies on small screens ([#139](https://github.com/Visorian/azureargus/issues/139)) ([4186fa7](https://github.com/Visorian/azureargus/commit/4186fa7f32078ebd359554bdef708ba6d9dd6370)), closes [#138](https://github.com/Visorian/azureargus/issues/138)
+* **frontend:** keep live results quiet and match accessible names to visible records ([#140](https://github.com/Visorian/azureargus/issues/140)) ([9603e37](https://github.com/Visorian/azureargus/commit/9603e37f3d3c91385ed12b436b53071829c9d64a)), closes [#137](https://github.com/Visorian/azureargus/issues/137)
+* **frontend:** keep select focus outlines inside rounded fields ([#153](https://github.com/Visorian/azureargus/issues/153)) ([1897357](https://github.com/Visorian/azureargus/commit/18973574030a2c275ae8b8328a03fb2b5e79b422))
+* **frontend:** preserve live investigations across workspace changes ([#141](https://github.com/Visorian/azureargus/issues/141)) ([3922726](https://github.com/Visorian/azureargus/commit/3922726fcbdfd18767c1cddc8237cbccbef28bdc)), closes [#135](https://github.com/Visorian/azureargus/issues/135)
+* **frontend:** recover managed Event Hub streams after a pause ([#131](https://github.com/Visorian/azureargus/issues/131)) ([b263ca8](https://github.com/Visorian/azureargus/commit/b263ca8c8ad804c70267f414d53e3ae0400c360f))
+* **frontend:** resolve the firewall policy chain from the firewall name ([#154](https://github.com/Visorian/azureargus/issues/154)) ([3d6fefd](https://github.com/Visorian/azureargus/commit/3d6fefd8caf7feac308b06ff145b8840f8604a85))
+* **frontend:** restore log table hierarchy and density ([#127](https://github.com/Visorian/azureargus/issues/127)) ([0e55d31](https://github.com/Visorian/azureargus/commit/0e55d3180dc91c8020b73c23124c695dc88a565c))
+* **frontend:** show stream status and pause gaps in logs and DNS ([#142](https://github.com/Visorian/azureargus/issues/142)) ([c73d274](https://github.com/Visorian/azureargus/commit/c73d27478f7f062a0ca5f25cfd126f6f96533e78)), closes [#136](https://github.com/Visorian/azureargus/issues/136)
+* **frontend:** sort source and destination ports numerically ([#115](https://github.com/Visorian/azureargus/issues/115)) ([2a9ab54](https://github.com/Visorian/azureargus/commit/2a9ab54155344c4b06bb63e8b755c6d9bb90984b)), closes [#111](https://github.com/Visorian/azureargus/issues/111)
+* **release:** refresh the expired country database pin ([#116](https://github.com/Visorian/azureargus/issues/116)) ([5a4b119](https://github.com/Visorian/azureargus/commit/5a4b119728c328808b86057aa2a96728439c259f))
+
 ## [0.5.0](https://github.com/Visorian/azureargus/compare/v0.4.6...v0.5.0) (2026-09-23)
 
 
