@@ -55,7 +55,7 @@ jobs:
 
       - name: Publish image SBOM
         if: steps.resolve.outputs.found == 'true'
-        uses: Visorian/bomscan/actions/image-sbom@d13bfb7a8d8a1be1aa6b3c71522720edddaf877d # v0.6.1
+        uses: Visorian/bomscan/actions/image-sbom@a90d9821ec64bb4090add0468835d03a0b28e9aa # v0.7.0
         with:
           build-sha: ${{ steps.resolve.outputs.sha }}
           images: >-

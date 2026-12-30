@@ -20,4 +20,4 @@ jobs:
   lint:
     permissions:
       contents: read
-    uses: visorian/public-workflows/.github/workflows/workflow-lint.yml@224b58be2ff0ccafa25a3a48308a03c3c25147e1 # main
+    uses: visorian/public-workflows/.github/workflows/workflow-lint.yml@8643cd0f4c72942989291f19bb99ef5fbbb1b4e8 # main
